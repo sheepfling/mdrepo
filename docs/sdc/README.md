@@ -102,7 +102,7 @@ so several link uses can share one edit. See [implementation notes](../design.md
 
 ## C · Conformance
 
-Run `python -m pytest -q -rx tests/scripts/test_sdc.py` from a development checkout.
+Run `python -m pytest -q tests/scripts/test_sdc.py` from a development checkout.
 Each line of [cases.jsonl](cases.jsonl) describes an independent repository.
 Write `files` as exact UTF-8 under a fresh root with empty Git and global ignore state.
 Run `check --format json` with `args` (default `.`). Compare `exit` and every
@@ -112,7 +112,3 @@ For exit 2 require a reported error. Checks must preserve all bytes.
 When `edits` is present, preview without writing, apply, then repeat. Only the listed
 files may change, to the exact contents given. Both real fixes must exit cleanly.
 These cases sample the requirements. Passing them alone does not establish full conformance.
-
-**Known gap.** In `machine-path`, the Markdown parser treats `[File](file:///tmp/report.md)`
-as plain text. S2 requires MDR002. The Python runner records this as an expected failure.
-Use `--runxfail` to see the discrepancy as a failing assertion.

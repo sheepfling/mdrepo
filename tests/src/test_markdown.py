@@ -157,3 +157,12 @@ def test_code_spans_fences_and_malformed_destinations_are_not_recorded(tmp_path:
     document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert document.links == ()
+
+
+def test_file_uri_detection_preserves_other_scheme_filters_and_code(tmp_path: Path) -> None:
+    text = (
+        "[Script](javascript:example) [Data](data:text/html,example) "
+        "[VB](vbscript:example) `[Code](file:///example)` [Page](guide.md)"
+    )
+    document = MarkdownParser().parse(path=tmp_path / "README.md", root=tmp_path, text=text)
+    assert [link.target for link in document.links] == ["guide.md"]

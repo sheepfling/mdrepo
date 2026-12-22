@@ -69,11 +69,18 @@ class _SourceMap:
         return TextSpan(start=start, end=end, line=line, column=column)
 
 
+class _PolicyMarkdownIt(MarkdownIt):
+    """Parse file URIs for MDR002 diagnostics only. Never use this parser to render HTML."""
+
+    def validateLink(self, url: str) -> bool:
+        return url[:5].lower() == "file:" or super().validateLink(url)
+
+
 class MarkdownParser:
     """CommonMark parser that records direct and reference link destinations."""
 
     def __init__(self) -> None:
-        parser = MarkdownIt(
+        parser = _PolicyMarkdownIt(
             "commonmark",
             options_update={
                 "html": True,

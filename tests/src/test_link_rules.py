@@ -176,3 +176,31 @@ def test_reference_definition_is_fixed_once(
 
     assert main(["fix", "."]) == 0
     assert "[guide]: docs/Guide.md" in (tmp_path / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "[Report](file:///tmp/report.md)",
+        "![Image](FiLe:///C:/images/photo.png)",
+        "<file:///tmp/report.md>",
+        '[One][ref] [Two][ref]\n\n[ref]: <file://host/share/report.md> "Report"',
+    ],
+)
+def test_file_uri_is_reported_once_and_never_rewritten(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "README.md"
+    original = (source + "\r\n").encode()
+    path.write_bytes(original)
+
+    for command in ("check", "fix"):
+        assert main([command, ".", "--set", "links.allow-root-relative=true"]) == 1
+        output = capsys.readouterr().out
+        assert output.count("MDR002") == 1
+        assert "fix:" not in output
+        assert path.read_bytes() == original

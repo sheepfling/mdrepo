@@ -57,8 +57,6 @@ def test_sdc(
     status = main(["check", "--format", "json", *args])
     output = capsys.readouterr()
     assert _snapshot(tmp_path) == before
-    if case["id"] == "machine-path" and status == 0 and output.out.strip() == "[]":
-        pytest.xfail("Markdown parser drops file: destinations before MDR002 can inspect them")
     assert status == case["exit"]
     if case["exit"] == 2:
         assert "error:" in output.err
