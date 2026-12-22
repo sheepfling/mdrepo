@@ -91,7 +91,10 @@ in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview
 - **0** otherwise.
 
 Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
-rule catalog via `rules`. `init` creates a sidecar and refuses to overwrite existing policy.
+rule catalog via `rules`. List all built-in defaults regardless of project selection.
+An explicit ID or `--select` narrows the catalog. Apply explicit `--ignore` last.
+Keep the JSON array format even for one rule. See the [rule reference](../rules.md).
+`init` creates a sidecar and refuses to overwrite existing policy.
 
 ### S7. Python API and visibility
 

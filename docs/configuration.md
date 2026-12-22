@@ -146,6 +146,9 @@ standalone documents.
 
 ## `[rules]`
 
+Use the [rule reference](rules.md) for examples and individual feature switches.
+`mdrepo rules MDR004` shows the built-in default. `mdrepo config` shows the active policy.
+
 `select` is an allowlist. An empty list selects all built-in rules. `ignore` is applied after
 selection. `severity` maps exact rule IDs to `info`, `warning`, or `error`.
 

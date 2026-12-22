@@ -1,0 +1,60 @@
+# CLI usability audit
+
+Baseline `0c8761e` · 2026-12-22 · macOS, Python 3.10
+
+This task walkthrough used an isolated repository and the local CLI. It measures
+command behavior. Whether a new reader can complete the tasks unaided still needs
+a human walkthrough. For day-to-day help, use the [rule reference](rules.md).
+
+## Findings in priority order
+
+1. **High · Wrong working directory.** The quick start checked an external path, then used
+   `fix .` in the current directory. The revised sequence enters the target first and
+   separates preview from writing.
+2. **High · False confidence in a clean result.** Selecting MDR004 alone reported zero
+   errors for a missing file. The catalog now names the feature switch and the guide
+   demonstrates a standalone check.
+3. **Medium · Rule lookup.** `rules MDR007` exited 2 and `rules --select MDR007` returned
+   all 11 entries. Both now return one entry in text or JSON.
+4. **Medium · Ambiguous fix availability.** MDR002 said “fixable” even though the sample
+   file URI had no edit. The catalog now identifies the root-relative restriction.
+   The guide explains how to check individual fixes.
+5. **Medium · Enabling graph checks later.** After writing the starter file, `init`
+   suggested a creation flag. A second run refused to overwrite it. The message now
+   points to the enable switch and root list in the existing file.
+
+## Reproduce the decision points
+
+In a fresh temporary repository, put the following in `README.md`. Create
+`docs/index.md` and `lost.md` with a heading each. Leave `gone.md` absent.
+
+```markdown
+[Guide/](docs/)
+
+[Broken](gone.md)
+
+[File](file:///tmp/report.md)
+```
+
+1. Run `mdrepo init --orphan-root README.md`, then `mdrepo check . --summary`.
+   Expect MDR007 for the guide, MDR002 for the file URI and MDR101 for the isolated page.
+2. Run `mdrepo check . --select MDR004`. Expect exit 0. Repeat with
+   `--set links.check-missing-targets=true`. Expect MDR004 and exit 1.
+3. Run `mdrepo rules MDR007` and `mdrepo rules --select MDR007 --format json`.
+   Expect one matching entry in each representation.
+4. Run `mdrepo fix . --select MDR007 --dry-run`. Expect exit 1 and unchanged bytes.
+   Replace `--dry-run` with `--diff`. Expect the same edit and exit 0 for this selection.
+5. Run `mdrepo graph`. Confirm the guide still reaches `docs/index.md` and only
+   `lost.md` is unreachable. A full default check still reports MDR002 and MDR101.
+
+## Open usability questions
+
+- Can a reader tell which optional checks ran without consulting `mdrepo config`?
+  The current summary counts findings only. Before adding output, test a separate
+  request for effective rule status against the catalog and configuration commands.
+- Can a reader resolve a finding without leaving the terminal? The CLI gives a brief
+  description. Detailed repairs live in the guide. Test whether users find it from the README.
+
+For a follow-up session, give a participant the sample repository and ask them to find
+the missing document, repair only the directory link and explain the remaining errors.
+Record their first commands and where they need help before showing the steps above.

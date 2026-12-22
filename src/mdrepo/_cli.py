@@ -77,7 +77,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--select",
         action="append",
         metavar="RULES",
-        help="Run only comma-separated rule IDs. Repeat to extend the selection.",
+        help="Select rule IDs (comma-separated or repeated). Optional checks still need settings.",
     )
     common.add_argument(
         "--ignore",
@@ -137,7 +137,11 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="*",
         help="Markdown files or directories; defaults to the project.",
     )
-    fix.add_argument("--dry-run", action="store_true", help="Show diffs without modifying files.")
+    fix.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show diffs without writing. Proposed edits return status 1.",
+    )
     fix.add_argument(
         "--diff",
         action="store_true",
@@ -163,7 +167,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Graph serialization format.",
     )
 
-    subparsers.add_parser("rules", parents=[common], help="List built-in rule metadata.")
+    rules = subparsers.add_parser(
+        "rules",
+        parents=[common],
+        help="List built-in rules or look up a rule ID.",
+        description=(
+            "Show built-in defaults, including disabled rules. Use --select and --ignore "
+            "to filter the catalog. Run mdrepo config to inspect project settings."
+        ),
+    )
+    rules.add_argument("rule_id", nargs="?", metavar="ID", help="Look up one rule, e.g. MDR007.")
     subparsers.add_parser("config", parents=[common], help="Print resolved configuration as JSON.")
     return parser
 
@@ -229,7 +242,8 @@ def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> in
     print(f"Created {destination}. Review its scope, then run `mdrepo check .`.", file=stdout)
     if not roots:
         print(
-            "Orphan checks are disabled; add --orphan-root for each documentation entry point.",
+            "Orphan checks are disabled. In mdrepo.toml under [orphans], "
+            "set enabled = true and list your entry documents in roots.",
             file=stdout,
         )
     if not namespace.standalone:
@@ -245,7 +259,7 @@ def _starter_configuration(*, orphan_roots: list[str], standalone: bool) -> str:
     roots_line = (
         f"roots = [{serialized_roots}]\n"
         if orphan_roots
-        else '# roots = ["README.md"]  # add entry points to enable checks\n'
+        else '# roots = ["README.md"]  # set enabled = true above and list your entry points\n'
     )
     return (
         "# Starter configuration created by mdrepo init. Review the scope before committing.\n"
@@ -287,7 +301,7 @@ def _dispatch(
     if command == "graph":
         return _show_graph(namespace=namespace, loaded=loaded, stdout=stdout)
     if command == "rules":
-        return _show_rules(loaded=loaded, stdout=stdout)
+        return _show_rules(namespace=namespace, loaded=loaded, stdout=stdout)
     if command == "config":
         return _show_config(loaded=loaded, stdout=stdout)
     raise _CliError(f"unknown command: {command}")
@@ -404,7 +418,22 @@ def _show_graph(
     return 0
 
 
-def _show_rules(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) -> int:
+def _show_rules(
+    *, namespace: argparse.Namespace, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter
+) -> int:
+    # Project selection controls checks. Only explicit filters narrow the catalog.
+    selected = _split_rule_arguments(getattr(namespace, "select", []))
+    ignored = _split_rule_arguments(getattr(namespace, "ignore", []))
+    if namespace.rule_id is not None:
+        rule_id = namespace.rule_id.strip().upper()
+        if rule_id not in _rules.RULES_BY_ID:
+            raise _CliError(f"unknown rule ID {rule_id!r}. Run mdrepo rules to list valid IDs.")
+        selected.append(rule_id)
+    catalog = [
+        rule
+        for rule in _rules.RULE_METADATA
+        if (not selected or rule.rule_id in selected) and rule.rule_id not in ignored
+    ]
     if loaded.model.output is _models.OutputFormat.JSON:
         json.dump(
             [
@@ -415,7 +444,7 @@ def _show_rules(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) 
                     "name": metadata.name,
                     "rule_id": metadata.rule_id,
                 }
-                for metadata in _rules.RULE_METADATA
+                for metadata in catalog
             ],
             stdout,
             indent=2,
@@ -424,7 +453,7 @@ def _show_rules(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) 
         stdout.write("\n")
         return 0
 
-    for metadata in _rules.RULE_METADATA:
+    for metadata in catalog:
         fixable = "fixable" if metadata.fixable else "check-only"
         stdout.write(
             f"{metadata.rule_id}  {metadata.default_severity.value:<7}  "

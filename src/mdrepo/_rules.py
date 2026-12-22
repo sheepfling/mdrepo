@@ -19,7 +19,10 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
     _models.RuleMetadata(
         rule_id="MDR002",
         name="absolute-local-link",
-        description="Machine-, protocol-, and repository-root-absolute destinations are forbidden.",
+        description=(
+            "Use relative paths. Only existing root-relative targets can be fixed. "
+            "Replace machine paths and protocol-relative URLs manually."
+        ),
         default_severity=_models.Severity.ERROR,
         fixable=True,
     ),
@@ -33,7 +36,7 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
     _models.RuleMetadata(
         rule_id="MDR004",
         name="missing-local-target",
-        description="An optional standalone check for local destinations that do not exist.",
+        description="Missing files. Off by default. Set links.check-missing-targets=true.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
     ),
@@ -61,14 +64,14 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
     _models.RuleMetadata(
         rule_id="MDR100",
         name="missing-document-root",
-        description="Orphan checking requires at least one existing configured graph root.",
+        description="With orphans.enabled=true, at least one configured root must be a graph node.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
     ),
     _models.RuleMetadata(
         rule_id="MDR101",
         name="orphan-document",
-        description="Markdown documents should be reachable from a configured documentation root.",
+        description="With orphans.enabled=true, link each page from a reachable document.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
     ),
@@ -82,9 +85,7 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
     _models.RuleMetadata(
         rule_id="MDR202",
         name="unused-exception",
-        description=(
-            "Structured exceptions should be removed after their matching issue disappears."
-        ),
+        description="Review unused exceptions on a full check with the covered rule selected.",
         default_severity=_models.Severity.WARNING,
         fixable=False,
     ),

@@ -29,26 +29,29 @@ Node.js or npm orchestration, subprocess wrapping, or public plugin discovery.
 
 ## Quick start
 
-From a checkout, install `mdrepo` as a persistent command and check a repository:
+From the mdrepo checkout, install the command. Then switch to the repository you want
+to check. Start with a read-only check.
 
 ```bash
 uv tool install .
-mdrepo check /path/to/repository
+cd /path/to/repository
+mdrepo check . --summary
 ```
 
-For development inside this repository:
+Look up a finding by ID in the [rule reference](docs/rules.md) or in the terminal.
+Preview edits before applying them. A preview exits with `1` when changes are available.
 
 ```bash
-uv sync --extra dev
-uv run python -m mdrepo check .
-```
-
-Preview the deliberately narrow safe-fix set before changing files:
-
-```bash
+mdrepo rules MDR007
 mdrepo fix . --dry-run
-mdrepo fix .
 ```
+
+After reviewing the diff, run `mdrepo fix .` and then `mdrepo check .` in the same directory.
+For a new project, `mdrepo init` creates an optional starter configuration.
+See [adoption](docs/adopting.md) for choosing entry pages and pairing with rumdl.
+
+To check the mdrepo checkout itself during development, run `uv sync --extra dev`
+and `uv run python -m mdrepo check .` there.
 
 Diagnostics are stable and source-located:
 
@@ -170,9 +173,8 @@ This repository is also a complete integration example: see its [`pyproject.toml
 for independent rumdl and mdrepo configuration, and the [CI integration guide](docs/ci-integration.md)
 for dependency, hook, and CI setup patterns.
 
-By default, discovery excludes Markdown files matched by the [portable Git-ignore policy](docs/gitignore.md), along
-with
-common transient locations such as virtual environments, tool caches, `build/`, and `dist/`. Use
+Discovery skips Markdown matched by the [portable Git-ignore policy](docs/gitignore.md)
+and common transient locations such as virtual environments, tool caches, `build/` and `dist/`. Use
 top-level `exclude` patterns for project-specific generated or legacy trees. Set
 `respect-gitignore = false` only when ignored Markdown should be inspected explicitly; those files
 remain outside the orphan graph, and links to them can still receive `MDR006`.
@@ -210,15 +212,16 @@ rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
 
 ## Commands
 
-| Command                              | Purpose                                                       |
-| ------------------------------------ | ------------------------------------------------------------- |
-| `mdrepo check [PATH ...]`            | Check repository policy without modifying files.              |
-| `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                        |
-| `mdrepo fix --dry-run`               | Print proposed diffs and return `1` when edits are available. |
-| `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                     |
-| `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                 |
-| `mdrepo rules`                       | List built-in rule metadata.                                  |
-| `mdrepo config`                      | Print the fully resolved configuration as JSON.               |
+| Command                              | Purpose                                                         |
+| ------------------------------------ | --------------------------------------------------------------- |
+| `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration. |
+| `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                |
+| `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                          |
+| `mdrepo fix --dry-run`               | Print proposed diffs and return `1` when edits are available.   |
+| `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
+| `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
+| `mdrepo rules [ID]`                  | List built-in defaults or look up one rule.                     |
+| `mdrepo config`                      | Print the fully resolved configuration as JSON.                 |
 
 Useful invocation overrides:
 
@@ -238,19 +241,22 @@ Exit statuses are stable:
 
 ## Built-in rules
 
-| Rule     | Purpose                                                      |           Safe fix |
-| -------- | ------------------------------------------------------------ | -----------------: |
-| `MDR001` | Backslash in a local destination                             |                Yes |
-| `MDR002` | Machine-, protocol-, or repository-root-absolute destination | Root-relative only |
-| `MDR003` | Local destination escapes the repository root                |                 No |
-| `MDR004` | Standalone missing-target fallback; disabled with rumdl      |                 No |
-| `MDR005` | Path spelling differs from exact on-disk case                |                Yes |
-| `MDR006` | Existing local target is Git-ignored or mdrepo-excluded      |                 No |
-| `MDR007` | Existing local directory destination has a trailing slash    |                Yes |
-| `MDR100` | No configured orphan-graph root exists                       |                 No |
-| `MDR101` | Markdown document is unreachable from all roots              |                 No |
-| `MDR201` | Structured exception is expired                              |                 No |
-| `MDR202` | Structured exception is unused                               |                 No |
+Choose an ID for examples, default settings and repair steps. A fix requires a verified
+destination. Selecting a rule leaves its feature settings unchanged.
+
+| Rule                             | Purpose                                                      |           Safe fix |
+| -------------------------------- | ------------------------------------------------------------ | -----------------: |
+| [`MDR001`](docs/rules.md#mdr001) | Backslash in a local destination                             |                Yes |
+| [`MDR002`](docs/rules.md#mdr002) | Machine-, protocol-, or repository-root-absolute destination | Root-relative only |
+| [`MDR003`](docs/rules.md#mdr003) | Local destination escapes the repository root                |                 No |
+| [`MDR004`](docs/rules.md#mdr004) | Standalone missing-target check, off by default              |                 No |
+| [`MDR005`](docs/rules.md#mdr005) | Path spelling differs from exact on-disk case                |                Yes |
+| [`MDR006`](docs/rules.md#mdr006) | Existing local target is Git-ignored or mdrepo-excluded      |                 No |
+| [`MDR007`](docs/rules.md#mdr007) | Existing local directory destination has a trailing slash    |                Yes |
+| [`MDR100`](docs/rules.md#mdr100) | No configured orphan-graph root exists                       |                 No |
+| [`MDR101`](docs/rules.md#mdr101) | Markdown document is unreachable from all roots              |                 No |
+| [`MDR201`](docs/rules.md#mdr201) | Structured exception is expired                              |                 No |
+| [`MDR202`](docs/rules.md#mdr202) | Structured exception is unused                               |                 No |
 
 Rule IDs use the `MDR` namespace so they remain distinct from rumdl's `MD` rules.
 
@@ -298,6 +304,7 @@ and an `mdrepo` self-check.
 
 ## Documentation
 
+- [Rule reference and troubleshooting](docs/rules.md)
 - [Responsibility boundary](docs/responsibility-boundary.md)
 - [Configuration reference](docs/configuration.md)
 - [Git-ignore integration](docs/gitignore.md)

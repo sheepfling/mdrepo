@@ -8,7 +8,7 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
-from mdrepo import _compat, _config
+from mdrepo import _compat, _config, _rules
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTATION_FILES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))
@@ -72,3 +72,15 @@ def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
             _config.ApplicationConfig.model_validate(mdrepo_table)
         except ValidationError as error:
             raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
+
+
+def test_rule_reference_matches_catalog_and_readme() -> None:
+    reference = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    sections = re.split(r"^## (MDR\d{3})$", reference, flags=re.MULTILINE)
+    assert sections[1::2] == [rule.rule_id for rule in _rules.RULE_METADATA]
+    for rule, section in zip(_rules.RULE_METADATA, sections[2::2], strict=True):
+        heading = section.strip().splitlines()[0]
+        assert rule.default_severity.value.capitalize() in heading
+        assert ("Manual repair" in heading) == (not rule.fixable)
+        assert f"[`{rule.rule_id}`](docs/rules.md#{rule.rule_id.lower()})" in readme

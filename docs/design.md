@@ -34,6 +34,11 @@ keeps upgrades isolated and makes every failure attributable to one layer.
 The only intentional overlap is optional `MDR004`, a standalone missing-target fallback. It is
 disabled by default and should stay disabled when rumdl `MD057` runs.
 
+## CLI usability
+
+The [usability audit](usability-audit.md) records the discovery and repair walkthrough,
+its findings and open questions for user testing.
+
 ## Data flow
 
 1. Discover the repository root and merge typed TOML configuration.
