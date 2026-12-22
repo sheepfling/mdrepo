@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo._compat import tomllib
+from mdrepo import _compat
 from scripts import release
 
 
 def test_project_version_is_scm_dynamic() -> None:
     with (release.ROOT / "pyproject.toml").open("rb") as stream:
-        project = tomllib.load(stream)["project"]
+        project = _compat.tomllib.load(stream)["project"]
 
     assert project["dynamic"] == ["version"]
     assert "version" not in project

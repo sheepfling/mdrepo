@@ -7,10 +7,8 @@ from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
-from mdrepo.config import ApplicationConfig
+from mdrepo import _config, _models, _resolution
 from mdrepo.gitignore import GitIgnorePolicy
-from mdrepo.models import Document, LinkKind, LinkOccurrence
-from mdrepo.resolution import canonicalize_case, resolve_graph_document, resolve_local_target
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,8 +24,8 @@ class DocumentGraph:
 def build_document_graph(
     *,
     root: Path,
-    documents: dict[Path, Document],
-    config: ApplicationConfig,
+    documents: dict[Path, _models.Document],
+    config: _config.ApplicationConfig,
 ) -> DocumentGraph:
     """Build local Markdown-link edges, then walk configured roots."""
 
@@ -42,7 +40,7 @@ def build_document_graph(
     mutable_edges: dict[Path, set[Path]] = {path: set() for path in eligible_documents}
     for document in eligible_documents.values():
         for occurrence in document.links:
-            if occurrence.kind is LinkKind.IMAGE:
+            if occurrence.kind is _models.LinkKind.IMAGE:
                 continue
 
             target_document = _link_document_target(
@@ -79,18 +77,18 @@ def build_document_graph(
 def _link_document_target(
     *,
     root: Path,
-    document: Document,
-    occurrence: LinkOccurrence,
-    documents: dict[Path, Document],
-    config: ApplicationConfig,
+    document: _models.Document,
+    occurrence: _models.LinkOccurrence,
+    documents: dict[Path, _models.Document],
+    config: _config.ApplicationConfig,
 ) -> Path | None:
-    local = resolve_local_target(
+    local = _resolution.resolve_local_target(
         root=root,
         document=document,
         occurrence=occurrence,
     )
     if local is not None:
-        return resolve_graph_document(
+        return _resolution.resolve_graph_document(
             root=root,
             resolution=local,
             documents=documents,
@@ -103,12 +101,12 @@ def _resolve_roots(
     *,
     root: Path,
     configured: list[str],
-    documents: dict[Path, Document],
+    documents: dict[Path, _models.Document],
 ) -> tuple[Path, ...]:
     roots: list[Path] = []
     for configured_root in configured:
         candidate = Path(os.path.abspath(os.path.join(root, configured_root)))
-        canonical, exists, _ = canonicalize_case(root=root, candidate=candidate)
+        canonical, exists, _ = _resolution.canonicalize_case(root=root, candidate=candidate)
         if exists and canonical is not None and canonical.resolve() in documents:
             roots.append(canonical.resolve())
     return tuple(dict.fromkeys(roots))

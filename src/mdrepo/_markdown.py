@@ -10,16 +10,10 @@ from pathlib import Path
 from typing import Any, Final, TypeGuard, cast
 
 from markdown_it import MarkdownIt
-from markdown_it.rules_inline.state_inline import StateInline
+from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 
-from mdrepo.models import (
-    Document,
-    LinkKind,
-    LinkOccurrence,
-    LinkSourceKind,
-    TextSpan,
-)
+from mdrepo import _models
 
 _AUTOLINK_SCHEME: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{1,31}:")
 
@@ -28,8 +22,8 @@ _AUTOLINK_SCHEME: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{
 class _ScannedDestination:
     raw_target: str
     normalized_target: str
-    kind: LinkKind
-    source_kind: LinkSourceKind
+    kind: _models.LinkKind
+    source_kind: _models.LinkSourceKind
     raw_start: int
     raw_end: int
 
@@ -64,16 +58,23 @@ class _SourceMap:
         column = safe_offset - self.line_starts[line_index] + 1
         return line_index + 1, column
 
-    def span(self, start: int, end: int) -> TextSpan:
+    def span(self, start: int, end: int) -> _models.TextSpan:
         line, column = self.position(start)
-        return TextSpan(start=start, end=end, line=line, column=column)
+        return _models.TextSpan(start=start, end=end, line=line, column=column)
+
+
+class _PolicyMarkdownIt(MarkdownIt):
+    """Parse file URIs for MDR002 diagnostics only. Never use this parser to render HTML."""
+
+    def validateLink(self, url: str) -> bool:
+        return url[:5].lower() == "file:" or super().validateLink(url)
 
 
 class MarkdownParser:
     """CommonMark parser that records direct and reference link destinations."""
 
     def __init__(self) -> None:
-        parser = MarkdownIt(
+        parser = _PolicyMarkdownIt(
             "commonmark",
             options_update={
                 "html": True,
@@ -86,7 +87,7 @@ class MarkdownParser:
             parser.enable("table")
         self._parser = parser
 
-    def parse(self, *, path: Path, root: Path, text: str) -> Document:
+    def parse(self, *, path: Path, root: Path, text: str) -> _models.Document:
         """Parse one UTF-8-decoded Markdown document."""
 
         resolved_path = path.resolve()
@@ -95,7 +96,7 @@ class MarkdownParser:
         tokens = tuple(self._parser.parse(text, environment))
         source_map = _SourceMap(text)
 
-        links: list[LinkOccurrence] = []
+        links: list[_models.LinkOccurrence] = []
         for token in tokens:
             if token.type != "inline" or token.children is None:
                 continue
@@ -110,7 +111,7 @@ class MarkdownParser:
             environment=environment,
             source_map=source_map,
         )
-        return Document(
+        return _models.Document(
             path=resolved_path,
             relative_path=relative_path,
             text=text,
@@ -123,7 +124,7 @@ class MarkdownParser:
         *,
         token: Token,
         source_map: _SourceMap,
-    ) -> tuple[LinkOccurrence, ...]:
+    ) -> tuple[_models.LinkOccurrence, ...]:
         line_map = token.map or [0, 1]
         start_line = int(line_map[0])
         end_line = int(line_map[1])
@@ -131,17 +132,17 @@ class MarkdownParser:
         scanned = _scan_inline_destinations(token.content, self._parser)
         content_start = source_map.text.find(token.content, region_start, region_end)
         scanned_index = 0
-        occurrences: list[LinkOccurrence] = []
+        occurrences: list[_models.LinkOccurrence] = []
 
         for child in token.children or []:
             semantic = _semantic_link(child)
             if semantic is None:
                 continue
             target, kind, source_kind, reference_label = semantic
-            if source_kind is LinkSourceKind.REFERENCE_USE:
+            if source_kind is _models.LinkSourceKind.REFERENCE_USE:
                 line, column = source_map.position(region_start)
                 occurrences.append(
-                    LinkOccurrence(
+                    _models.LinkOccurrence(
                         target=target,
                         raw_target=target,
                         kind=kind,
@@ -165,7 +166,7 @@ class MarkdownParser:
             if matched is None:
                 line, column = source_map.position(region_start)
                 occurrences.append(
-                    LinkOccurrence(
+                    _models.LinkOccurrence(
                         target=target,
                         raw_target=target,
                         kind=kind,
@@ -190,7 +191,7 @@ class MarkdownParser:
             else:
                 line, column = source_map.position(region_start)
             occurrences.append(
-                LinkOccurrence(
+                _models.LinkOccurrence(
                     target=target,
                     raw_target=matched.raw_target,
                     kind=kind,
@@ -208,12 +209,12 @@ class MarkdownParser:
         *,
         environment: dict[str, Any],
         source_map: _SourceMap,
-    ) -> tuple[LinkOccurrence, ...]:
+    ) -> tuple[_models.LinkOccurrence, ...]:
         references = environment.get("references", {})
         if not isinstance(references, dict):
             return ()
 
-        occurrences: list[LinkOccurrence] = []
+        occurrences: list[_models.LinkOccurrence] = []
         typed_references = cast(dict[str, Any], references)
         for label, raw_data in typed_references.items():
             if not isinstance(raw_data, dict):
@@ -241,11 +242,11 @@ class MarkdownParser:
                 column = span.column
 
             occurrences.append(
-                LinkOccurrence(
+                _models.LinkOccurrence(
                     target=target,
                     raw_target=raw_target,
-                    kind=LinkKind.REFERENCE_DEFINITION,
-                    source_kind=LinkSourceKind.REFERENCE_DEFINITION,
+                    kind=_models.LinkKind.REFERENCE_DEFINITION,
+                    source_kind=_models.LinkSourceKind.REFERENCE_DEFINITION,
                     line=line,
                     column=column,
                     span=span,
@@ -262,18 +263,20 @@ class MarkdownParser:
 
 def _semantic_link(
     token: Token,
-) -> tuple[str, LinkKind, LinkSourceKind, str | None] | None:
+) -> tuple[str, _models.LinkKind, _models.LinkSourceKind, str | None] | None:
     if token.type == "link_open":
         target = token.attrGet("href")
         if not isinstance(target, str):
             return None
         label = token.meta.get("label")
         if isinstance(label, str):
-            return target, LinkKind.LINK, LinkSourceKind.REFERENCE_USE, label
+            return target, _models.LinkKind.LINK, _models.LinkSourceKind.REFERENCE_USE, label
         source_kind = (
-            LinkSourceKind.AUTOLINK if token.markup == "autolink" else LinkSourceKind.DIRECT
+            _models.LinkSourceKind.AUTOLINK
+            if token.markup == "autolink"
+            else _models.LinkSourceKind.DIRECT
         )
-        return target, LinkKind.LINK, source_kind, None
+        return target, _models.LinkKind.LINK, source_kind, None
 
     if token.type == "image":
         target = token.attrGet("src")
@@ -281,8 +284,8 @@ def _semantic_link(
             return None
         label = token.meta.get("label")
         if isinstance(label, str):
-            return target, LinkKind.IMAGE, LinkSourceKind.REFERENCE_USE, label
-        return target, LinkKind.IMAGE, LinkSourceKind.DIRECT, None
+            return target, _models.LinkKind.IMAGE, _models.LinkSourceKind.REFERENCE_USE, label
+        return target, _models.LinkKind.IMAGE, _models.LinkSourceKind.DIRECT, None
     return None
 
 
@@ -306,7 +309,7 @@ def _scan_inline_destinations(
                 source=source,
                 parser=parser,
                 bracket_position=position + 1,
-                kind=LinkKind.IMAGE,
+                kind=_models.LinkKind.IMAGE,
             )
             if parsed is not None:
                 candidate, end = parsed
@@ -318,7 +321,7 @@ def _scan_inline_destinations(
                 source=source,
                 parser=parser,
                 bracket_position=position,
-                kind=LinkKind.LINK,
+                kind=_models.LinkKind.LINK,
             )
             if parsed is not None:
                 candidate, end = parsed
@@ -334,8 +337,8 @@ def _scan_inline_destinations(
                         _ScannedDestination(
                             raw_target=raw_target,
                             normalized_target=parser.normalizeLink(raw_target),
-                            kind=LinkKind.LINK,
-                            source_kind=LinkSourceKind.AUTOLINK,
+                            kind=_models.LinkKind.LINK,
+                            source_kind=_models.LinkSourceKind.AUTOLINK,
                             raw_start=position + 1,
                             raw_end=close,
                         )
@@ -351,10 +354,10 @@ def _parse_direct_destination(
     source: str,
     parser: MarkdownIt,
     bracket_position: int,
-    kind: LinkKind,
+    kind: _models.LinkKind,
 ) -> tuple[_ScannedDestination, int] | None:
     state = StateInline(source, parser, {}, [])
-    disable_nested = kind is LinkKind.LINK
+    disable_nested = kind is _models.LinkKind.LINK
     label_end = parser.helpers.parseLinkLabel(state, bracket_position, disable_nested)
     if label_end < 0:
         return None
@@ -407,7 +410,7 @@ def _parse_direct_destination(
             raw_target=raw_target,
             normalized_target=normalized,
             kind=kind,
-            source_kind=LinkSourceKind.DIRECT,
+            source_kind=_models.LinkSourceKind.DIRECT,
             raw_start=raw_start,
             raw_end=raw_end,
         ),
@@ -430,7 +433,7 @@ def _span_for_scanned_destination(
     content_start: int,
     region_end: int,
     candidate: _ScannedDestination,
-) -> TextSpan | None:
+) -> _models.TextSpan | None:
     if content_start < 0 or not candidate.raw_target:
         return None
 
@@ -450,7 +453,7 @@ def _locate_reference_destination(
     target: str,
     region_start: int,
     region_end: int,
-) -> tuple[TextSpan | None, str]:
+) -> tuple[_models.TextSpan | None, str]:
     region = source_map.text[region_start:region_end]
     delimiter = region.find("]:")
     if delimiter < 0:

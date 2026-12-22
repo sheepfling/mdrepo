@@ -1,0 +1,22 @@
+{"id":"shared-directory","files":{"README.md":"[One][g] [Two][g]\r\n\r\n[g]: <docs/?lang=en#start> \"Read me\"\r\n","docs/index.md":"# Guide\n"},"args":[".","--set","orphans.enabled=true"],"exit":1,"findings":[["MDR007","README.md"]],"edits":{"README.md":"[One][g] [Two][g]\r\n\r\n[g]: <docs?lang=en#start> \"Read me\"\r\n"}}
+{"id":"combined-edit","files":{"README.md":"[Guide](docs\\guide/)\n","Docs/Guide/a.md":""},"exit":1,"findings":[["MDR001","README.md"],["MDR005","README.md"],["MDR007","README.md"]],"edits":{"README.md":"[Guide](Docs/Guide)\n"}}
+{"id":"root-relative","files":{"README.md":"[Page](/guide.md)\n","guide.md":""},"exit":1,"findings":[["MDR002","README.md"]],"edits":{"README.md":"[Page](guide.md)\n"}}
+{"id":"machine-path","files":{"README.md":"[File](file:///tmp/report.md)\n"},"exit":1,"findings":[["MDR002","README.md"]]}
+{"id":"encoded-escape","files":{"README.md":"[Up](%2e%2e/out.md)\n"},"exit":1,"findings":[["MDR003","README.md"]]}
+{"id":"missing-default","files":{"README.md":"[Missing](missing/)\n"},"exit":0,"findings":[]}
+{"id":"missing-enabled","files":{"README.md":"[Missing](missing/)\n"},"args":[".","--set","links.check-missing-targets=true"],"exit":1,"findings":[["MDR004","README.md"]]}
+{"id":"ignored-target","files":{"README.md":"[Draft](draft.md)\n","draft.md":"[Up](../out.md)\n",".gitignore":"draft.md\n"},"exit":1,"findings":[["MDR006","README.md"]]}
+{"id":"ignored-bridge","files":{"README.md":"[Draft](draft.md)\n","draft.md":"[End](end.md)\n","end.md":"",".gitignore":"draft.md\n"},"args":[".","--set","orphans.enabled=true","--set","respect-gitignore=false"],"exit":1,"findings":[["MDR006","README.md"],["MDR101","end.md"]]}
+{"id":"selected-leaf","files":{"README.md":"[Mid](middle)\n","middle.md":"[End](end.md)\n[Up](../out.md)\n","end.md":""},"args":["end.md","--set","orphans.enabled=true"],"exit":0,"findings":[]}
+{"id":"no-root","files":{"alone.md":""},"args":[".","--set","orphans.enabled=true"],"exit":1,"findings":[["MDR100",null]]}
+{"id":"isolated-cycle","files":{"README.md":"![Image](a.md)\n\n[unused]: b.md\n","a.md":"[B](b.md)\n","b.md":"[A](a.md)\n"},"args":[".","--set","orphans.enabled=true"],"exit":1,"findings":[["MDR101","a.md"],["MDR101","b.md"]]}
+{"id":"active","files":{"README.md":"[Up](../out.md)\n","mdrepo.toml":"[[exceptions]]\nid=\"legacy\"\nrule=\"MDR003\"\npath=\"README.md\"\nreason=\"Legacy external guide\"\n"},"exit":0,"findings":[]}
+{"id":"expired","files":{"README.md":"[Up](../out.md)\n","mdrepo.toml":"[[exceptions]]\nid=\"legacy\"\nrule=\"MDR003\"\npath=\"README.md\"\nreason=\"Legacy external guide\"\nexpires=2000-01-01\n"},"exit":1,"findings":[["MDR003","README.md"],["MDR201",null]]}
+{"id":"unused","files":{"README.md":"","mdrepo.toml":"[[exceptions]]\nid=\"legacy\"\nrule=\"MDR003\"\npath=\"README.md\"\nreason=\"Legacy external guide\"\n"},"exit":0,"findings":[["MDR202",null]]}
+{"id":"partial-coverage","files":{"README.md":"","other.md":"","mdrepo.toml":"[[exceptions]]\nid=\"legacy\"\nrule=\"MDR003\"\npath=\"README.md\"\nreason=\"Legacy external guide\"\n"},"args":["other.md"],"exit":0,"findings":[]}
+{"id":"invalid-key","files":{"README.md":"","mdrepo.toml":"unknown=true\n"},"exit":2,"findings":[]}
+{"id":"literal-text","files":{"README.md":"`[Up](../out.md)` [Web](https://example.org/) [Here](#here)\n"},"exit":0,"findings":[]}
+{"id":"drive-path","files":{"README.md":"[File](C:/tmp/report.md)\n"},"exit":1,"findings":[["MDR002","README.md"]]}
+{"id":"ignore-wins","files":{"README.md":"[Up](../out.md)\n"},"args":[".","--select","MDR003","--ignore","MDR003"],"exit":0,"findings":[]}
+{"id":"override-last","files":{"README.md":"[Missing](lost.md)\n","policy.toml":"[links]\ncheck-missing-targets=true\n"},"args":[".","--config","policy.toml","--set","links.check-missing-targets=false"],"exit":0,"findings":[]}
+{"id":"warning-threshold","files":{"README.md":"[Up](../out.md)\n","mdrepo.toml":"[rules.severity]\nMDR003='warning'\n"},"exit":0,"findings":[["MDR003","README.md"]]}

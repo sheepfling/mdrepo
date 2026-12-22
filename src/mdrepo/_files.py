@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mdrepo.config import ApplicationConfig
-from mdrepo.gitignore import GitIgnoreError, GitIgnoreWalker, matches_gitignore, parse_gitignore
+from gitignore_walk import matches_gitignore, parse_gitignore
+
+from mdrepo import _config
+from mdrepo.gitignore import GitIgnoreError, GitIgnoreWalker
 
 
 class FileDiscoveryError(RuntimeError):
     """Raised when requested repository inputs are invalid."""
 
 
-def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[Path, ...]:
+def collect_project_markdown(*, root: Path, config: _config.ApplicationConfig) -> tuple[Path, ...]:
     """Collect all configured Markdown files beneath the project root."""
 
     include_spec = parse_gitignore(config.include, source="mdrepo include policy")

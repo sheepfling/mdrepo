@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo.cli import main
+from mdrepo import _cli
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,4 +66,4 @@ class RepositoryBuilder:
         """Run the CLI with this repository as the current working directory."""
 
         monkeypatch.chdir(self.root)
-        return main(list(arguments))
+        return _cli.main(list(arguments))

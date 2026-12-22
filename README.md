@@ -1,5 +1,7 @@
 # mdrepo
 
+[Specification, design and conformance](docs/sdc/README.md)
+
 > **Portable links. Reachable docs. Exceptions that do not quietly live forever.**
 
 [![Python 3.10+][python-badge]][python]
@@ -163,7 +165,8 @@ This repository is also a complete integration example: see its [`pyproject.toml
 for independent rumdl and mdrepo configuration, and the [CI integration guide](docs/ci-integration.md)
 for dependency, hook, and CI setup patterns.
 
-By default, discovery excludes Markdown files matched by the repository's `.gitignore`, along with
+By default, discovery excludes Markdown files matched by the [portable Git-ignore policy](docs/gitignore.md), along
+with
 common transient locations such as virtual environments, tool caches, `build/`, and `dist/`. Use
 top-level `exclude` patterns for project-specific generated or legacy trees. Set
 `respect-gitignore = false` only when ignored Markdown should be inspected explicitly; those files
@@ -238,6 +241,7 @@ Exit statuses are stable:
 | `MDR004` | Standalone missing-target fallback; disabled with rumdl      |                 No |
 | `MDR005` | Path spelling differs from exact on-disk case                |                Yes |
 | `MDR006` | Existing local target is Git-ignored or mdrepo-excluded      |                 No |
+| `MDR007` | Existing local directory destination has a trailing slash    |                Yes |
 | `MDR100` | No configured orphan-graph root exists                       |                 No |
 | `MDR101` | Markdown document is unreachable from all roots              |                 No |
 | `MDR201` | Structured exception is expired                              |                 No |
@@ -256,7 +260,7 @@ pre-commit setup.
 
 `mdrepo` does not format Markdown, validate heading anchors, crawl external URLs, parse
 arbitrary raw HTML links, build documentation sites, or invoke other tools. The internal
-`Rule` protocol remains a small extension seam without committing the project to a public
+`_Rule` protocol remains a small extension seam without committing the project to a public
 plugin-loading system.
 
 ## Development

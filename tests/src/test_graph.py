@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo.cli import main
+from mdrepo import _cli
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_ORPHANS_TABLE, TOOL_TABLE
 
 
@@ -29,7 +29,7 @@ roots = ["README.md"]
     (tmp_path / "docs" / "more.md").write_text("# More\n", encoding="utf-8")
     (tmp_path / "orphan.md").write_text("# Orphan\n", encoding="utf-8")
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     output = capsys.readouterr().out
     assert "orphan.md" in output
     assert "docs/guide.md" not in output
@@ -59,7 +59,7 @@ reason = "The changelog is discovered by package tooling instead."
     (tmp_path / "README.md").write_text("# Root\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
 
-    assert main(["check", ".", "--show-suppressed"]) == 0
+    assert _cli.main(["check", ".", "--show-suppressed"]) == 0
     output = capsys.readouterr().out
     assert "suppressed by: standalone-changelog" in output
 
@@ -83,7 +83,7 @@ roots = ["README.md"]
     (tmp_path / "generated.md").write_text("[Guide](guide.md)\n", encoding="utf-8")
     (tmp_path / "guide.md").write_text("# Guide\n", encoding="utf-8")
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     output = capsys.readouterr().out
     assert "guide.md" in output
     assert "generated.md" not in output
@@ -110,7 +110,7 @@ roots = ["README.md"]
     (tmp_path / "README.md").write_text("[Generated](generated.md)\n", encoding="utf-8")
     (tmp_path / "generated.md").write_text("[Bad](docs\\guide.md)\n", encoding="utf-8")
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     output = capsys.readouterr().out
     assert "MDR006" in output
     assert "MDR001" not in output
@@ -125,7 +125,7 @@ def test_graph_command_emits_dot(
     (tmp_path / "README.md").write_text("[Guide](guide.md)\n", encoding="utf-8")
     (tmp_path / "guide.md").write_text("# Guide\n", encoding="utf-8")
 
-    assert main(["graph", "--graph-format", "dot"]) == 0
+    assert _cli.main(["graph", "--graph-format", "dot"]) == 0
     output = capsys.readouterr().out
     assert '"README.md" -> "guide.md";' in output
 
@@ -145,7 +145,7 @@ def test_graph_resolves_directory_indexes_and_cycles_without_orphans(
     (tmp_path / "assets").mkdir()
     (tmp_path / "assets" / "logo.png").write_bytes(b"image")
 
-    assert main(["graph", "--graph-format", "json"]) == 0
+    assert _cli.main(["graph", "--graph-format", "json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["edges"]["README.md"] == ["docs/index.md"]
     assert payload["edges"]["docs/index.md"] == ["README.md"]
@@ -168,7 +168,7 @@ roots = ["docs/index.md"]
     )
     (tmp_path / "README.md").write_text("# Root\n", encoding="utf-8")
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     output = capsys.readouterr().out
     assert "MDR100" in output
     assert "docs/index.md" in output

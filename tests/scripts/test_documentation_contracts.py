@@ -8,8 +8,7 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
-from mdrepo._compat import tomllib
-from mdrepo.config import ApplicationConfig
+from mdrepo import _compat, _config
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTATION_FILES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))
@@ -30,7 +29,7 @@ def test_documented_release_pins_are_consistent() -> None:
 
 
 def test_documented_defaults_match_configuration_models() -> None:
-    application = ApplicationConfig()
+    application = _config.ApplicationConfig()
     documentation = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
 
     respect_gitignore = str(application.respect_gitignore).lower()
@@ -47,7 +46,7 @@ def test_documented_defaults_match_configuration_models() -> None:
 
     match = re.search(r"```toml\n(?P<body>exclude = \[.*?\])\n```", documentation, re.DOTALL)
     assert match
-    documented_exclude = tomllib.loads(match.group("body"))["exclude"]
+    documented_exclude = _compat.tomllib.loads(match.group("body"))["exclude"]
     assert documented_exclude == application.exclude
 
 
@@ -59,7 +58,7 @@ def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
             body = match.group("body")
             if EXAMPLE_MARKER not in body:
                 continue
-            parsed = tomllib.loads(body)
+            parsed = _compat.tomllib.loads(body)
             tool_table = parsed.get("tool")
             assert isinstance(tool_table, dict), path
             typed_tool_table = cast(dict[str, Any], tool_table)
@@ -70,6 +69,6 @@ def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
     assert examples
     for path, mdrepo_table in examples:
         try:
-            ApplicationConfig.model_validate(mdrepo_table)
+            _config.ApplicationConfig.model_validate(mdrepo_table)
         except ValidationError as error:
             raise AssertionError(f"invalid mdrepo TOML example in {path}") from error

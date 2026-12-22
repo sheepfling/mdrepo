@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo.fixes import FixError, apply_fixes, collect_fixes
-from mdrepo.models import Diagnostic, Fix, Severity, TextSpan
+from mdrepo import _fixes, _models
 
 
 def test_crlf_is_preserved_by_fix(tmp_path: Path) -> None:
@@ -13,15 +12,15 @@ def test_crlf_is_preserved_by_fix(tmp_path: Path) -> None:
     original = "# Demo\r\n\r\n[Guide](docs\\guide.md)\r\n"
     path.write_bytes(original.encode())
     start = original.index("docs\\guide.md")
-    fix = Fix(
+    fix = _models.Fix(
         path=path,
-        span=TextSpan(start=start, end=start + len("docs\\guide.md"), line=3, column=9),
+        span=_models.TextSpan(start=start, end=start + len("docs\\guide.md"), line=3, column=9),
         expected="docs\\guide.md",
         replacement="docs/guide.md",
         description="normalize separators",
     )
 
-    result = apply_fixes(
+    result = _fixes.apply_fixes(
         fixes=(fix,),
         root=tmp_path,
         encoding="utf-8",
@@ -36,16 +35,16 @@ def test_crlf_is_preserved_by_fix(tmp_path: Path) -> None:
 def test_stale_source_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "README.md"
     path.write_text("changed", encoding="utf-8")
-    fix = Fix(
+    fix = _models.Fix(
         path=path,
-        span=TextSpan(start=0, end=4, line=1, column=1),
+        span=_models.TextSpan(start=0, end=4, line=1, column=1),
         expected="old!",
         replacement="new!",
         description="test",
     )
 
-    with pytest.raises(FixError, match="source changed after analysis"):
-        apply_fixes(
+    with pytest.raises(_fixes.FixError, match="source changed after analysis"):
+        _fixes.apply_fixes(
             fixes=(fix,),
             root=tmp_path,
             encoding="utf-8",
@@ -57,39 +56,41 @@ def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "README.md"
-    span = TextSpan(start=0, end=4, line=1, column=1)
-    fix = Fix(
+    span = _models.TextSpan(start=0, end=4, line=1, column=1)
+    fix = _models.Fix(
         path=path,
         span=span,
         expected="old!",
         replacement="new!",
         description="replace",
     )
-    diagnostic = Diagnostic(rule_id="MDR001", message="one", severity=Severity.ERROR, fix=fix)
-    duplicate = Diagnostic(
+    diagnostic = _models.Diagnostic(
+        rule_id="MDR001", message="one", severity=_models.Severity.ERROR, fix=fix
+    )
+    duplicate = _models.Diagnostic(
         rule_id="MDR005",
         message="two",
-        severity=Severity.ERROR,
+        severity=_models.Severity.ERROR,
         fix=fix,
     )
 
-    assert collect_fixes((diagnostic, duplicate)) == (fix,)
+    assert _fixes.collect_fixes((diagnostic, duplicate)) == (fix,)
 
-    conflicting = Fix(
+    conflicting = _models.Fix(
         path=path,
         span=span,
         expected="old!",
         replacement="other",
         description="conflict",
     )
-    with pytest.raises(FixError, match="conflicting fixes"):
-        collect_fixes(
+    with pytest.raises(_fixes.FixError, match="conflicting fixes"):
+        _fixes.collect_fixes(
             (
                 diagnostic,
-                Diagnostic(
+                _models.Diagnostic(
                     rule_id="MDR002",
                     message="conflict",
-                    severity=Severity.ERROR,
+                    severity=_models.Severity.ERROR,
                     fix=conflicting,
                 ),
             )
@@ -98,29 +99,31 @@ def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
 
 def test_collect_fixes_rejects_overlapping_spans(tmp_path: Path) -> None:
     path = tmp_path / "README.md"
-    first = Fix(
+    first = _models.Fix(
         path=path,
-        span=TextSpan(start=0, end=5, line=1, column=1),
+        span=_models.TextSpan(start=0, end=5, line=1, column=1),
         expected="first",
         replacement="one",
         description="first",
     )
-    second = Fix(
+    second = _models.Fix(
         path=path,
-        span=TextSpan(start=4, end=8, line=1, column=5),
+        span=_models.TextSpan(start=4, end=8, line=1, column=5),
         expected="second",
         replacement="two",
         description="second",
     )
 
-    with pytest.raises(FixError, match="overlapping fixes"):
-        collect_fixes(
+    with pytest.raises(_fixes.FixError, match="overlapping fixes"):
+        _fixes.collect_fixes(
             (
-                Diagnostic(rule_id="MDR001", message="first", severity=Severity.ERROR, fix=first),
-                Diagnostic(
+                _models.Diagnostic(
+                    rule_id="MDR001", message="first", severity=_models.Severity.ERROR, fix=first
+                ),
+                _models.Diagnostic(
                     rule_id="MDR002",
                     message="second",
-                    severity=Severity.ERROR,
+                    severity=_models.Severity.ERROR,
                     fix=second,
                 ),
             )
@@ -130,15 +133,15 @@ def test_collect_fixes_rejects_overlapping_spans(tmp_path: Path) -> None:
 def test_dry_run_returns_diff_without_writing(tmp_path: Path) -> None:
     path = tmp_path / "README.md"
     path.write_text("[Guide](docs\\guide.md)\n", encoding="utf-8")
-    fix = Fix(
+    fix = _models.Fix(
         path=path,
-        span=TextSpan(start=8, end=21, line=1, column=9),
+        span=_models.TextSpan(start=8, end=21, line=1, column=9),
         expected="docs\\guide.md",
         replacement="docs/guide.md",
         description="normalize separators",
     )
 
-    result = apply_fixes(fixes=(fix,), root=tmp_path, encoding="utf-8", dry_run=True)
+    result = _fixes.apply_fixes(fixes=(fix,), root=tmp_path, encoding="utf-8", dry_run=True)
 
     assert result.applied_count == 1
     assert result.changed_files == (path,)
