@@ -379,12 +379,16 @@ class _MissingGraphRootRule(_Rule):
     def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
         if context.graph is None or context.graph.roots:
             return ()
+        roots = ", ".join(context.config.orphans.roots) or "(none)"
         return (
             _models.Diagnostic(
                 rule_id=self.metadata.rule_id,
                 message="orphan checking is enabled, but no configured documentation root exists",
                 severity=self.metadata.default_severity,
-                hint=f"Configured roots: {', '.join(context.config.orphans.roots)}",
+                hint=(
+                    "Reachability requires an eligible entry document. Check orphans.roots "
+                    f"and exclusions. Configured roots: {roots}"
+                ),
             ),
         )
 
@@ -480,6 +484,26 @@ def configured_severity(*, config: _config.ApplicationConfig, rule_id: str) -> _
     return config.rules.severity.get(rule_id, severity)
 
 
+def _manual_hint(metadata: _models.RuleMetadata, link: PolicyLink) -> str:
+    """Explain why this destination needs a decision from the author."""
+
+    if not metadata.fixable:
+        return metadata.repair
+    local = link.local
+    if local is not None:
+        if local.protocol_relative:
+            return "Choose an explicit URL scheme. The intended scheme cannot be inferred."
+        if local.file_uri or local.windows_absolute or local.home_relative:
+            return "Cannot infer a portable destination from this path. Link to a shared copy."
+        if local.outside_root:
+            return "The target resolves outside the repository. Choose a shared destination."
+        if local.root_relative and not local.exists:
+            return "The root-relative target does not exist. Verify its path before rewriting it."
+    if not link.occurrence.can_edit:
+        return "Cannot verify the exact source span. Edit the Markdown destination manually."
+    return "No distinct safe replacement was found. Check the destination manually."
+
+
 def _link_diagnostic(
     *,
     metadata: _models.RuleMetadata,
@@ -506,5 +530,6 @@ def _link_diagnostic(
         line=link.occurrence.line,
         column=link.occurrence.column,
         target=link.occurrence.target,
+        hint=_manual_hint(metadata, link) if fix is None else None,
         fix=fix,
     )

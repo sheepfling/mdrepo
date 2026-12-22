@@ -40,13 +40,16 @@ mdrepo check . --summary
 
 Use the ID from a finding to get a repair example and a read-only command in the terminal.
 The [rule reference](docs/rules.md) covers settings and edge cases.
-Preview edits before applying them. A preview exits with `1` when changes are available.
+Preview edits before applying them.
 
 ```bash
 mdrepo rules MDR007
 mdrepo fix . --dry-run
 ```
 
+The preview sends diffs to stdout and findings that need manual review to stderr.
+It exits with `1` if it proposes edits or a finding meets the failure threshold.
+An empty diff with exit `1` means you need to review the reported finding.
 After reviewing the diff, run `mdrepo fix .` and then `mdrepo check .` in the same directory.
 For a new project, `mdrepo init` creates an optional starter configuration.
 See [adoption](docs/adopting.md) for choosing entry pages and pairing with rumdl.
@@ -218,7 +221,7 @@ rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
 | `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration. |
 | `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                |
 | `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                          |
-| `mdrepo fix --dry-run`               | Print proposed diffs and return `1` when edits are available.   |
+| `mdrepo fix --dry-run`               | Preview diffs and list findings that need manual review.        |
 | `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
 | `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
 | `mdrepo rules [ID]`                  | List defaults or get a repair example and command for one ID.   |

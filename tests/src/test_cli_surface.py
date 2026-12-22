@@ -236,13 +236,13 @@ def test_fix_dry_run_and_diff_have_distinct_write_behavior(
 
     assert repository.run(monkeypatch, "fix", ".", "--dry-run") == 1
     dry_run = capsys.readouterr()
-    assert "would fix 1 issue(s)" in dry_run.err
+    assert "1 automatic edit in 1 file, 0 findings for manual review" in dry_run.err
     assert repository.read_text("README.md") == "[Guide](/docs/guide.md)\n"
     assert "-" in dry_run.out and "+" in dry_run.out
 
     assert repository.run(monkeypatch, "fix", ".", "--diff") == 0
     diff = capsys.readouterr()
-    assert "fixed 1 issue(s)" in diff.err
+    assert "applied 1 edit in 1 file" in diff.err
     assert "docs/guide.md" in repository.read_text("README.md")
     assert "-" in diff.out and "+" in diff.out
 

@@ -82,8 +82,16 @@ a second fix must leave every file byte-identical.
 ### S6. Expose results
 
 Emit deterministic diagnostics with rule, severity, message and available source location
-in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview prints a diff.
-`fix --diff` writes and shows the diff. For checks and fixes, return:
+in text, JSON or GitHub format. In text and JSON, give a reason or repair hint for
+each link finding without an edit. `check` and `fix --dry-run` never write.
+Preview sends only diffs to stdout. On stderr, count distinct edits and list visible
+findings without edits. Explain a failing threshold when no edit is proposed.
+`fix --diff` writes and shows the diff.
+
+For checks and fixes, explain explicitly selected but disabled rules on stderr.
+When MDR101 is enabled without an eligible root, explain the skipped check there
+unless a visible MDR100 already reports the problem. These notices do not count as
+findings. Use the following exit statuses.
 
 - **2** for invocation, configuration, discovery, parsing or safe-edit failure.
 - **1** for any visible finding meeting the threshold (default error), or any proposed

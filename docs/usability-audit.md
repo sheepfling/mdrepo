@@ -38,7 +38,7 @@ In a fresh temporary repository, put the following in `README.md`. Create
 
 1. Run `mdrepo init --orphan-root README.md`, then `mdrepo check . --summary`.
    Expect MDR007 for the guide, MDR002 for the file URI and MDR101 for the isolated page.
-2. Run `mdrepo check . --select MDR004`. Expect exit 0. Repeat with
+2. Run `mdrepo check . --select MDR004`. Expect a disabled-rule notice and exit 0. Repeat with
    `--set links.check-missing-targets=true`. Expect MDR004 and exit 1.
 3. Run `mdrepo rules MDR007` and `mdrepo rules --select MDR007 --format json`.
    Expect one matching entry in each representation.
@@ -60,6 +60,22 @@ The single-rule text lookup now gives an example, a repair and a command to try.
 The CLI tests run the printed commands against [reference cases](sdc/cases.jsonl)
 for all 11 IDs and compare file bytes before and after. A graph inspection can
 exit successfully while listing unreachable pages. A useful preview can exit 1.
+
+## Follow-up on preview and check results
+
+Use the same sample to verify the distinction between no edits, no findings and a
+check that could not run.
+
+1. Run `mdrepo fix . --select MDR002 --dry-run`. Expect empty stdout, one manual
+   finding on stderr and exit 1. The hint should explain why the machine path
+   needs a shared destination. Confirm that the file is unchanged.
+2. Run `mdrepo check . --select MDR004 --summary`. Expect zero errors and a notice
+   naming `links.check-missing-targets=false`. The notice also appears without
+   `--summary`.
+3. Run `mdrepo check . --select MDR101 --set 'orphans.roots=["absent.md"]'`.
+   Expect exit 0 and a notice about the missing eligible root. Select
+   `MDR100,MDR101` together with the same override. Expect one project error,
+   exit 1 and no duplicate notice.
 
 ## Open usability questions
 

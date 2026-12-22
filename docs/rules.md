@@ -27,15 +27,48 @@ mdrepo fix README.md --select MDR007 --dry-run
 ```
 
 If your project uses JSON or GitHub output, add `--format text` for diffs.
-Read the diff before applying it. A preview exits with `1` when it proposes edits.
+Read the diff before applying it. A preview exits with `1` when it proposes edits
+or a visible finding meets `fail-on`.
 To apply the preview, replace `--dry-run` with `--diff`. Then run `mdrepo check .`
 to see what remains across the repository. A fix can write files and still exit with
 `1` if another finding meets your failure threshold. Exit `2` means the command failed.
+
+## Why did the preview exit 1 with no diff?
+
+For example, put `[Local](file:///tmp/report.md)` on the first line of `page.md`.
+Run `mdrepo fix page.md --select MDR002 --dry-run`. There is no patch on stdout.
+Read stderr for the location, reason and next step.
+
+```text
+mdrepo: 1 document selected, 0 automatic edits, 1 finding for manual review
+page.md:1:9: error MDR002 file:// destination is machine-local and not repository-portable
+  hint: Cannot infer a portable destination from this path. Link to a shared copy.
+For a repair example, run mdrepo rules MDR002 --format text
+mdrepo: exit 1 because a finding meets --fail-on error
+```
+
+Both the preview and the write command count distinct edits. Several findings can
+share one edit. The preview lists visible findings without their own safe edit
+for manual review. Add `--summary`
+for counts by severity before any changes. After a real fix, the summary counts
+the results of the recheck.
 
 ## Why did a check stay quiet?
 
 Inspect the project's settings before changing files. For example, with the default
 configuration, selecting [MDR004](#mdr004) still leaves missing-file checks off.
+When a selected rule is disabled, `check` and `fix` explain the setting on stderr.
+This notice adds no finding and leaves the exit status unchanged.
+
+```bash
+mdrepo check . --select MDR004
+```
+
+```text
+mdrepo: skipped MDR004 (links.check-missing-targets=false). Run mdrepo rules MDR004 --format text
+```
+
+To inspect the same policy without scanning files, use the effective rule listing.
 
 ```bash
 mdrepo rules MDR004 --effective --select MDR004
@@ -68,6 +101,7 @@ is `null` when enabled. Use plain `rules --format json` for descriptions and fix
 
 The entries below give built-in defaults. A fix requires an unambiguous, verified
 destination span. Look for the `fix` line in text output or a non-null `fix` in JSON.
+When a link has no automatic edit, read its `hint` for the reason or repair.
 A shared reference definition receives one edit, even if many links use it.
 
 ## MDR001
@@ -166,6 +200,8 @@ eligible Markdown document. If your only root is `docs/index.md` and it moved to
 `docs/start.md`, update the root list. Check exclusions if the file exists.
 Run `mdrepo graph` to inspect roots. With no eligible root, mdrepo reports one
 project finding and skips [MDR101](#mdr101).
+If you filter out MDR100 while keeping MDR101 enabled, a notice on stderr explains
+why reachability could not be checked. Select both rules in CI to fail on missing roots.
 
 ## MDR101
 

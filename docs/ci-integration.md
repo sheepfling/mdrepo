@@ -60,13 +60,16 @@ Run from the repository root. The reliable cross-platform command is:
 python -m mdrepo check .
 ```
 
-The check is read-only. `mdrepo fix .` may modify Markdown files, while `mdrepo fix . --dry-run`
-does not write files and returns `1` when fixes are available.
+The check is read-only. `mdrepo fix .` may modify Markdown files. Use
+`mdrepo fix . --dry-run --format text` to preview changes without writing. Only diffs go
+to stdout. The preview sends counts and manual findings to stderr. With `check` or
+`fix`, skipped-check notices go to stderr even when you request JSON diagnostics.
+Diffs require text output.
 
-The command returns:
+Use the exit status to decide whether to fail the job.
 
-- `0` when no visible finding meets `fail-on`;
-- `1` when a visible finding meets `fail-on`;
+- `0` when no visible finding meets `fail-on` and a preview proposes no edits.
+- `1` when a visible finding meets `fail-on` or a preview proposes any edit.
 - `2` for configuration, invocation, discovery, parsing, or safe-fix failures.
 
 The module command works identically in Windows PowerShell, macOS shells, and Linux shells. Using

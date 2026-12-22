@@ -146,7 +146,10 @@ def _build_parser() -> argparse.ArgumentParser:
     fix.add_argument(
         "--dry-run",
         action="store_true",
-        help="Show diffs without writing. Proposed edits return status 1.",
+        help=(
+            "Preview diffs on stdout and manual findings on stderr. "
+            "Exit 1 for proposed edits or findings that meet --fail-on."
+        ),
     )
     fix.add_argument(
         "--diff",
@@ -345,6 +348,7 @@ def _check(
         output_format=loaded.model.output,
         stream=stdout,
     )
+    _write_check_notes(config=loaded.model, result=result, stream=stderr)
     if namespace.summary:
         _write_summary(result=result, stream=stderr)
     return int(
@@ -384,6 +388,12 @@ def _fix(
 
     if namespace.dry_run:
         remaining = initial
+        _write_preview(
+            result=initial,
+            edits=fix_result.applied_count,
+            files=len(fix_result.changed_files),
+            stream=stderr,
+        )
     else:
         remaining = _engine.run_repository(
             loaded_config=loaded,
@@ -398,19 +408,21 @@ def _fix(
             stream=stdout,
         )
 
-    print(
-        f"mdrepo: {'would fix' if namespace.dry_run else 'fixed'} "
-        f"{fix_result.applied_count} issue(s) in {len(fix_result.changed_files)} file(s)",
-        file=stderr,
-    )
+        stderr.write(
+            f"mdrepo: applied {_count(fix_result.applied_count, 'edit')} "
+            f"in {_count(len(fix_result.changed_files), 'file')}\n"
+        )
+    _write_check_notes(config=loaded.model, result=remaining, stream=stderr)
     if namespace.summary:
         _write_summary(result=remaining, stream=stderr)
 
     if namespace.dry_run and fix_result.applied_count:
         return 1
-    return int(
-        _reporting.should_fail(diagnostics=remaining.diagnostics, threshold=loaded.model.fail_on)
-    )
+    threshold = loaded.model.fail_on
+    failed = _reporting.should_fail(diagnostics=remaining.diagnostics, threshold=threshold)
+    if namespace.dry_run and failed:
+        stderr.write(f"mdrepo: exit 1 because a finding meets --fail-on {threshold.value}\n")
+    return int(failed)
 
 
 def _show_graph(
@@ -583,6 +595,54 @@ def _write_graph(
         rendered = ", ".join(targets) if targets else "(none)"
         stream.write(f"{source} -> {rendered}\n")
     stream.write(f"unreachable: {', '.join(unreachable) if unreachable else '(none)'}\n")
+
+
+def _write_check_notes(
+    *, config: _config.ApplicationConfig, result: _engine.RunResult, stream: _reporting.TextWriter
+) -> None:
+    """Explain skipped checks without manufacturing policy findings."""
+
+    for rule_id in config.rules.select:
+        reason = _rules.disabled_reason(config=config, rule_id=rule_id)
+        if reason:
+            stream.write(
+                f"mdrepo: skipped {rule_id} ({reason}). Run mdrepo rules {rule_id} --format text\n"
+            )
+
+    if (
+        result.graph is not None
+        and not result.graph.roots
+        and _rules.disabled_reason(config=config, rule_id="MDR101") is None
+        and not any(item.rule_id == "MDR100" for item in result.diagnostics)
+    ):
+        stream.write(
+            "mdrepo: skipped MDR101 because no eligible root exists. "
+            "Check orphans.roots and exclusions with mdrepo config\n"
+        )
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def _write_preview(
+    *, result: _engine.RunResult, edits: int, files: int, stream: _reporting.TextWriter
+) -> None:
+    """Keep stdout usable as a patch, even when no edit can resolve a finding."""
+
+    manual = tuple(item for item in result.diagnostics if item.fix is None)
+    edit_count = _count(edits, "automatic edit")
+    if files:
+        edit_count += f" in {_count(files, 'file')}"
+    stream.write(
+        f"mdrepo: {_count(len(result.selected_documents), 'document')} selected, "
+        f"{edit_count}, {_count(len(manual), 'finding')} for manual review\n"
+    )
+    if manual:
+        _reporting.write_diagnostics(
+            diagnostics=manual, output_format=_models.OutputFormat.TEXT, stream=stream
+        )
+        stream.write(f"For a repair example, run mdrepo rules {manual[0].rule_id} --format text\n")
 
 
 def _write_summary(*, result: _engine.RunResult, stream: _reporting.TextWriter) -> None:
