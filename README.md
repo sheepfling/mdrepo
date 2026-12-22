@@ -1,5 +1,7 @@
 # mdrepo
 
+[Specification, design and conformance](docs/sdc/README.md)
+
 > **Portable links. Reachable docs. Exceptions that do not quietly live forever.**
 
 [![Python 3.10+][python-badge]][python]
