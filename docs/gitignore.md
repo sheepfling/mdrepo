@@ -67,7 +67,7 @@ eligibility filtering; a later batch starts fresh and sees updated ignore files.
 Use the policy's `explain()` when a boolean result is not enough:
 
 ```python
-    decision: GitIgnoreDecision = policy.explain("artifacts/release.md")
+decision: GitIgnoreDecision = policy.explain("artifacts/release.md")
 if decision.ignored:
     print(decision.source, decision.line, decision.pattern)
 ```
