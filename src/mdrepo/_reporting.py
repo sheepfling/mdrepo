@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from typing import Protocol
 
-from mdrepo.models import Diagnostic, OutputFormat, Severity
+from mdrepo import _models
 
 _SEVERITY_RANK = {
-    Severity.INFO: 0,
-    Severity.WARNING: 1,
-    Severity.ERROR: 2,
+    _models.Severity.INFO: 0,
+    _models.Severity.WARNING: 1,
+    _models.Severity.ERROR: 2,
 }
 
 
@@ -25,13 +25,13 @@ class TextWriter(Protocol):
 
 def write_diagnostics(
     *,
-    diagnostics: tuple[Diagnostic, ...],
-    output_format: OutputFormat,
+    diagnostics: tuple[_models.Diagnostic, ...],
+    output_format: _models.OutputFormat,
     stream: TextWriter,
 ) -> None:
     """Render diagnostics in one deterministic output format."""
 
-    if output_format is OutputFormat.JSON:
+    if output_format is _models.OutputFormat.JSON:
         json.dump(
             [_json_record(diagnostic) for diagnostic in diagnostics],
             stream,
@@ -41,7 +41,7 @@ def write_diagnostics(
         stream.write("\n")
         return
 
-    if output_format is OutputFormat.GITHUB:
+    if output_format is _models.OutputFormat.GITHUB:
         for diagnostic in diagnostics:
             stream.write(_github_line(diagnostic) + "\n")
         return
@@ -56,21 +56,23 @@ def write_diagnostics(
             stream.write(f"  suppressed by: {_escape_text(diagnostic.suppressed_by)}\n")
 
 
-def should_fail(*, diagnostics: tuple[Diagnostic, ...], threshold: Severity) -> bool:
+def should_fail(
+    *, diagnostics: tuple[_models.Diagnostic, ...], threshold: _models.Severity
+) -> bool:
     """Return whether any visible diagnostic meets the configured failure threshold."""
 
     minimum = _SEVERITY_RANK[threshold]
     return any(_SEVERITY_RANK[diagnostic.severity] >= minimum for diagnostic in diagnostics)
 
 
-def _text_line(diagnostic: Diagnostic) -> str:
+def _text_line(diagnostic: _models.Diagnostic) -> str:
     return (
         f"{_location(diagnostic)}: {diagnostic.severity.value} "
         f"{_escape_text(diagnostic.rule_id)} {_escape_text(diagnostic.message)}"
     )
 
 
-def _location(diagnostic: Diagnostic) -> str:
+def _location(diagnostic: _models.Diagnostic) -> str:
     rendered = (
         _escape_text(diagnostic.path.as_posix()) if diagnostic.path is not None else "<project>"
     )
@@ -94,7 +96,7 @@ def _escape_text(value: str) -> str:
     )
 
 
-def _json_record(diagnostic: Diagnostic) -> dict[str, object]:
+def _json_record(diagnostic: _models.Diagnostic) -> dict[str, object]:
     fix: dict[str, object] | None = None
     edit = diagnostic.fix
     if edit is not None:
@@ -119,11 +121,11 @@ def _json_record(diagnostic: Diagnostic) -> dict[str, object]:
     }
 
 
-def _github_line(diagnostic: Diagnostic) -> str:
+def _github_line(diagnostic: _models.Diagnostic) -> str:
     command = {
-        Severity.ERROR: "error",
-        Severity.WARNING: "warning",
-        Severity.INFO: "notice",
+        _models.Severity.ERROR: "error",
+        _models.Severity.WARNING: "warning",
+        _models.Severity.INFO: "notice",
     }[diagnostic.severity]
     fields: list[str] = []
     if diagnostic.path is not None:

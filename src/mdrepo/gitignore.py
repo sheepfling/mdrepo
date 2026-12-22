@@ -1,19 +1,19 @@
-"""Compatibility API and mdrepo durability policy backed by gitignore-walk."""
+"""Supported Git-ignore queries and traversal for mdrepo consumers."""
 
-from __future__ import annotations
+import os as _os
+from collections import abc as _abc
+from pathlib import Path as _Path
 
-import os
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass
-from pathlib import Path
+import gitignore_walk as _walk
+from gitignore_walk import GitIgnoreDecision, GitIgnoreError
 
-from gitignore_walk import GitIgnoreDecision as GitIgnoreDecision
-from gitignore_walk import GitIgnoreError as GitIgnoreError
-from gitignore_walk import GitIgnorePolicy as _GitIgnorePolicy
-from gitignore_walk import GitIgnoreSpec
-from gitignore_walk import GitIgnoreWalker as _GitIgnoreWalker
-from gitignore_walk import matches_gitignore as matches_gitignore
-from gitignore_walk import parse_gitignore as parse_gitignore
+__all__ = [
+    "GitIgnoreDecision",
+    "GitIgnoreError",
+    "GitIgnorePolicy",
+    "GitIgnoreWalker",
+    "is_gitignored",
+]
 
 
 class GitIgnorePolicy:
@@ -25,28 +25,28 @@ class GitIgnorePolicy:
 
     def __init__(
         self,
-        root: str | os.PathLike[str],
+        root: str | _os.PathLike[str],
         *,
-        initial_excludes: Sequence[str] = (),
+        initial_excludes: _abc.Sequence[str] = (),
     ) -> None:
-        self.backend = _GitIgnorePolicy(root, initial_excludes=initial_excludes)
-        self.root = self.backend.root
+        self._backend = _walk.GitIgnorePolicy(root, initial_excludes=initial_excludes)
+        self.root = self._backend.root
 
-    def is_ignored(self, target: str | os.PathLike[str]) -> bool:
+    def is_ignored(self, target: str | _os.PathLike[str]) -> bool:
         """Return whether the target is ignored."""
-        return self.backend.is_ignored(target)
+        return self._backend.is_ignored(target)
 
-    def explain(self, target: str | os.PathLike[str]) -> GitIgnoreDecision:
+    def explain(self, target: str | _os.PathLike[str]) -> GitIgnoreDecision:
         """Explain the effective ignore decision and its source."""
-        return self.backend.explain(target)
+        return self._backend.explain(target)
 
-    def is_ignored_many(self, targets: Iterable[str | os.PathLike[str]]) -> tuple[bool, ...]:
+    def is_ignored_many(self, targets: _abc.Iterable[str | _os.PathLike[str]]) -> tuple[bool, ...]:
         """Return decisions in input order using one fresh policy snapshot."""
-        return tuple(self.backend.is_ignored_many(targets))
+        return tuple(self._backend.is_ignored_many(targets))
 
-    def resolve_target(self, target: str | os.PathLike[str]) -> Path:
+    def resolve_target(self, target: str | _os.PathLike[str]) -> _Path:
         """Resolve a target within the policy root."""
-        return self.backend.resolve_target(target)
+        return self._backend.resolve_target(target)
 
 
 class GitIgnoreWalker:
@@ -54,24 +54,28 @@ class GitIgnoreWalker:
 
     def __init__(
         self,
-        root: str | os.PathLike[str],
+        root: str | _os.PathLike[str],
         *,
         policy: GitIgnorePolicy | None = None,
-        initial_excludes: Sequence[str] = (),
+        initial_excludes: _abc.Sequence[str] = (),
     ) -> None:
         self.policy = policy or GitIgnorePolicy(root, initial_excludes=initial_excludes)
-        self._walker = _GitIgnoreWalker(root, policy=self.policy.backend)
+        # These two adapters share one policy instance within this module.
+        self._walker = _walk.GitIgnoreWalker(
+            root,
+            policy=self.policy._backend,  # pyright: ignore[reportPrivateUsage]
+        )
         self.root = self._walker.root
 
     def walk(
         self,
-        top: str | os.PathLike[str] | None = None,
+        top: str | _os.PathLike[str] | None = None,
         *,
         topdown: bool = True,
-        onerror: Callable[[OSError], object] | None = None,
+        onerror: _abc.Callable[[OSError], object] | None = None,
         follow_links: bool = False,
         ignored: bool | None = None,
-    ) -> Iterator[tuple[Path, list[str], list[str]]]:
+    ) -> _abc.Iterator[tuple[_Path, list[str], list[str]]]:
         """Walk safe entries; None selects all, True ignored, and False included."""
         if follow_links:
             raise ValueError("GitIgnoreWalker.walk does not follow symlinks")
@@ -84,13 +88,13 @@ class GitIgnoreWalker:
 
     def iter_files(
         self,
-        top: str | os.PathLike[str] | None = None,
+        top: str | _os.PathLike[str] | None = None,
         *,
         topdown: bool = True,
-        onerror: Callable[[OSError], object] | None = None,
+        onerror: _abc.Callable[[OSError], object] | None = None,
         follow_links: bool = False,
         ignored: bool | None = None,
-    ) -> Iterator[Path]:
+    ) -> _abc.Iterator[_Path]:
         """Yield safe file paths with the same options as walk()."""
         for directory, _, filenames in self.walk(
             top,
@@ -102,60 +106,9 @@ class GitIgnoreWalker:
             yield from (directory / filename for filename in filenames)
 
 
-@dataclass(frozen=True, slots=True)
-class TargetDurability:
-    """Ignore and mdrepo policies that exclude one existing local target."""
-
-    gitignored: bool
-    mdrepo_excluded: bool
-
-    @property
-    def excluded(self) -> bool:
-        """Return whether the target is excluded by any repository policy."""
-
-        return self.gitignored or self.mdrepo_excluded
-
-
-@dataclass(frozen=True, slots=True)
-class TargetDurabilityPolicy:
-    """Classify existing targets against portable ignore and mdrepo policies."""
-
-    root: Path
-    mdrepo_exclude: GitIgnoreSpec
-    gitignore: GitIgnorePolicy
-
-    @classmethod
-    def from_repository(
-        cls,
-        *,
-        root: Path,
-        exclude_patterns: Sequence[str],
-    ) -> TargetDurabilityPolicy:
-        """Load mdrepo exclusions for one repository."""
-
-        return cls(
-            root=root,
-            mdrepo_exclude=parse_gitignore(exclude_patterns, source="mdrepo exclude policy"),
-            gitignore=GitIgnorePolicy(root),
-        )
-
-    def classify(self, target: Path) -> TargetDurability:
-        """Return the exclusion status for one existing repository target."""
-
-        relative = target.relative_to(self.root).as_posix()
-        return TargetDurability(
-            gitignored=self.gitignore.is_ignored(target),
-            mdrepo_excluded=matches_gitignore(
-                self.mdrepo_exclude,
-                relative,
-                is_directory=target.is_dir(),
-            ),
-        )
-
-
 def is_gitignored(
-    root: str | os.PathLike[str] | Path,
-    target: str | os.PathLike[str] | Path,
+    root: str | _os.PathLike[str] | _Path,
+    target: str | _os.PathLike[str] | _Path,
 ) -> bool:
     """Return whether ``target`` is ignored by the portable policy rooted at ``root``.
 

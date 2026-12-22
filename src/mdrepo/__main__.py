@@ -1,5 +1,5 @@
 """Module entry point for ``python -m mdrepo``."""
 
-from mdrepo.cli import main
+from mdrepo import _cli
 
-raise SystemExit(main())
+raise SystemExit(_cli.main())

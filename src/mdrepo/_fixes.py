@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-from mdrepo.models import Diagnostic, Fix
+from mdrepo import _models
 
 
 class FixError(RuntimeError):
@@ -18,7 +18,7 @@ class FixError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class FixResult:
+class _FixResult:
     """Summary of one applied or dry-run fix plan."""
 
     applied_count: int
@@ -26,10 +26,10 @@ class FixResult:
     diffs: tuple[str, ...]
 
 
-def collect_fixes(diagnostics: tuple[Diagnostic, ...]) -> tuple[Fix, ...]:
+def collect_fixes(diagnostics: tuple[_models.Diagnostic, ...]) -> tuple[_models.Fix, ...]:
     """Collect and de-duplicate safe edits attached to visible diagnostics."""
 
-    unique: dict[tuple[Path, int, int], Fix] = {}
+    unique: dict[tuple[Path, int, int], _models.Fix] = {}
     for diagnostic in diagnostics:
         fix = diagnostic.fix
         if fix is None:
@@ -61,14 +61,14 @@ def collect_fixes(diagnostics: tuple[Diagnostic, ...]) -> tuple[Fix, ...]:
 
 def apply_fixes(
     *,
-    fixes: tuple[Fix, ...],
+    fixes: tuple[_models.Fix, ...],
     root: Path,
     encoding: str,
     dry_run: bool,
-) -> FixResult:
+) -> _FixResult:
     """Apply safe edits atomically per file or return unified diffs without writing."""
 
-    grouped: dict[Path, list[Fix]] = {}
+    grouped: dict[Path, list[_models.Fix]] = {}
     for fix in fixes:
         grouped.setdefault(fix.path, []).append(fix)
 
@@ -108,15 +108,15 @@ def apply_fixes(
         if not dry_run:
             _atomic_write(path=path, text=updated, encoding=encoding)
 
-    return FixResult(
+    return _FixResult(
         applied_count=len(fixes),
         changed_files=tuple(changed_files),
         diffs=tuple(diffs),
     )
 
 
-def _validate_non_overlapping(fixes: tuple[Fix, ...]) -> None:
-    previous_by_path: dict[Path, Fix] = {}
+def _validate_non_overlapping(fixes: tuple[_models.Fix, ...]) -> None:
+    previous_by_path: dict[Path, _models.Fix] = {}
     for fix in fixes:
         previous = previous_by_path.get(fix.path)
         if previous is not None and fix.span.start < previous.span.end:

@@ -6,33 +6,33 @@ import fnmatch
 from dataclasses import dataclass
 from datetime import date
 
-from mdrepo.config import ApplicationConfig, ExceptionConfig
-from mdrepo.gitignore import matches_gitignore, parse_gitignore
-from mdrepo.models import Diagnostic
+from gitignore_walk import matches_gitignore, parse_gitignore
+
+from mdrepo import _config, _models
 
 
 @dataclass(frozen=True, slots=True)
-class ExceptionResult:
+class _ExceptionResult:
     """Visible, suppressed, and exception-health findings."""
 
-    visible: tuple[Diagnostic, ...]
-    suppressed: tuple[Diagnostic, ...]
-    health: tuple[Diagnostic, ...]
+    visible: tuple[_models.Diagnostic, ...]
+    suppressed: tuple[_models.Diagnostic, ...]
+    health: tuple[_models.Diagnostic, ...]
 
 
 def apply_exceptions(
     *,
-    diagnostics: tuple[Diagnostic, ...],
-    config: ApplicationConfig,
+    diagnostics: tuple[_models.Diagnostic, ...],
+    config: _config.ApplicationConfig,
     today: date | None = None,
     report_unused: bool = True,
     enabled_rules: set[str] | None = None,
-) -> ExceptionResult:
+) -> _ExceptionResult:
     """Suppress matching diagnostics and report expired or stale exception records."""
 
     current_date = today or date.today()
-    active: list[ExceptionConfig] = []
-    expired: list[ExceptionConfig] = []
+    active: list[_config.ExceptionConfig] = []
+    expired: list[_config.ExceptionConfig] = []
     for exception in config.exceptions:
         if exception.expires is not None and exception.expires < current_date:
             expired.append(exception)
@@ -40,8 +40,8 @@ def apply_exceptions(
             active.append(exception)
 
     used: set[str] = set()
-    visible: list[Diagnostic] = []
-    suppressed: list[Diagnostic] = []
+    visible: list[_models.Diagnostic] = []
+    suppressed: list[_models.Diagnostic] = []
     for diagnostic in diagnostics:
         matched = next(
             (
@@ -57,11 +57,11 @@ def apply_exceptions(
         used.add(matched.id)
         suppressed.append(diagnostic.suppressed(matched.id))
 
-    health: list[Diagnostic] = []
+    health: list[_models.Diagnostic] = []
     if config.exception_policy.report_expired:
         for exception in expired:
             health.append(
-                Diagnostic(
+                _models.Diagnostic(
                     rule_id="MDR201",
                     message=f"exception {exception.id!r} expired on {_expiry_text(exception)}",
                     severity=config.exception_policy.expired_severity,
@@ -77,7 +77,7 @@ def apply_exceptions(
             if enabled_rules is not None and exception.rule not in enabled_rules:
                 continue
             health.append(
-                Diagnostic(
+                _models.Diagnostic(
                     rule_id="MDR202",
                     message=f"exception {exception.id!r} did not suppress any finding",
                     severity=config.exception_policy.unused_severity,
@@ -86,20 +86,20 @@ def apply_exceptions(
                 )
             )
 
-    return ExceptionResult(
+    return _ExceptionResult(
         visible=tuple(visible),
         suppressed=tuple(suppressed),
         health=tuple(health),
     )
 
 
-def _expiry_text(exception: ExceptionConfig) -> str:
+def _expiry_text(exception: _config.ExceptionConfig) -> str:
     if exception.expires is None:
         return "an unknown date"
     return exception.expires.isoformat()
 
 
-def _matches(*, exception: ExceptionConfig, diagnostic: Diagnostic) -> bool:
+def _matches(*, exception: _config.ExceptionConfig, diagnostic: _models.Diagnostic) -> bool:
     if exception.rule != diagnostic.rule_id:
         return False
 

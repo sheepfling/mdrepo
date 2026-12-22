@@ -6,7 +6,7 @@ from typing import TypedDict
 
 import pytest
 
-from mdrepo.cli import main
+from mdrepo import _cli
 
 CASES = Path(__file__).resolve().parents[2] / "docs/sdc/cases.jsonl"
 
@@ -54,7 +54,7 @@ def test_sdc(
 
     args = case.get("args", ["."])
     before = _snapshot(tmp_path)
-    status = main(["check", "--format", "json", *args])
+    status = _cli.main(["check", "--format", "json", *args])
     output = capsys.readouterr()
     assert _snapshot(tmp_path) == before
     assert status == case["exit"]
@@ -64,10 +64,10 @@ def test_sdc(
     actual = [[item["rule_id"], item["path"]] for item in json.loads(output.out)]
     assert sorted(actual, key=str) == sorted(case["findings"], key=str)
     if "edits" in case:
-        assert main(["fix", "--dry-run", *args]) == 1
+        assert _cli.main(["fix", "--dry-run", *args]) == 1
         assert "@@" in capsys.readouterr().out
         assert _snapshot(tmp_path) == before
         expected = before | {key: value.encode() for key, value in case["edits"].items()}
         for _ in range(2):
-            assert main(["fix", *args]) == 0
+            assert _cli.main(["fix", *args]) == 0
             assert _snapshot(tmp_path) == expected

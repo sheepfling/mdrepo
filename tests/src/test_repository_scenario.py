@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo.cli import main
+from mdrepo import _cli
 from tests.constants import TOOL_ORPHANS_TABLE
 
 
@@ -34,7 +34,7 @@ roots = ["README.md"]
         encoding="utf-8",
     )
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     output = capsys.readouterr().out
 
     for rule_id in ("MDR001", "MDR002", "MDR003", "MDR005"):
@@ -59,12 +59,12 @@ roots = ["README.md"]
     (tmp_path / "README.md").write_text("# Root\n", encoding="utf-8")
     (tmp_path / "orphan.md").write_text("[Bad](docs\\guide.md)\n", encoding="utf-8")
 
-    assert main(["check", "README.md"]) == 0
+    assert _cli.main(["check", "README.md"]) == 0
     filtered_output = capsys.readouterr().out
     assert "MDR001" not in filtered_output
     assert "MDR101" not in filtered_output
 
-    assert main(["check", "."]) == 1
+    assert _cli.main(["check", "."]) == 1
     full_output = capsys.readouterr().out
     assert "MDR001" in full_output
     assert "MDR101" in full_output

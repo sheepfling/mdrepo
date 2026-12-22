@@ -8,19 +8,21 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from mdrepo import __version__
-from mdrepo.config import ConfigurationError, LoadedConfig, load_configuration
-from mdrepo.engine import EngineError, RunResult, run_repository
-from mdrepo.files import FileDiscoveryError
-from mdrepo.fixes import FixError, apply_fixes, collect_fixes
+from mdrepo import (
+    __version__,
+    _config,
+    _engine,
+    _files,
+    _fixes,
+    _graph,
+    _models,
+    _reporting,
+    _rules,
+)
 from mdrepo.gitignore import GitIgnoreError
-from mdrepo.graph import DocumentGraph
-from mdrepo.models import OutputFormat, Severity
-from mdrepo.reporting import TextWriter, should_fail, write_diagnostics
-from mdrepo.rules import RULE_METADATA
 
 
-class CliError(RuntimeError):
+class _CliError(RuntimeError):
     """Raised for invalid command combinations discovered after parsing."""
 
 
@@ -35,11 +37,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         loaded = _load_for_namespace(namespace)
         return _dispatch(namespace=namespace, loaded=loaded, stdout=sys.stdout, stderr=sys.stderr)
     except (
-        CliError,
-        ConfigurationError,
-        EngineError,
-        FileDiscoveryError,
-        FixError,
+        _CliError,
+        _config.ConfigurationError,
+        _engine.EngineError,
+        _files.FileDiscoveryError,
+        _fixes.FixError,
         GitIgnoreError,
     ) as error:
         print(f"mdrepo: error: {error}", file=sys.stderr)
@@ -63,12 +65,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument(
         "--format",
-        choices=[item.value for item in OutputFormat],
+        choices=[item.value for item in _models.OutputFormat],
         help="Diagnostic output format.",
     )
     common.add_argument(
         "--fail-on",
-        choices=[item.value for item in Severity],
+        choices=[item.value for item in _models.Severity],
         help="Lowest diagnostic severity that produces exit status 1.",
     )
     common.add_argument(
@@ -166,7 +168,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load_for_namespace(namespace: argparse.Namespace) -> LoadedConfig:
+def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
     paths = list(getattr(namespace, "paths", []))
     cwd = _configuration_start(paths=paths, explicit_root=getattr(namespace, "root", None))
     overrides = list(getattr(namespace, "set", []))
@@ -184,7 +186,7 @@ def _load_for_namespace(namespace: argparse.Namespace) -> LoadedConfig:
     if ignored:
         overrides.append(f"rules.ignore={json.dumps(ignored)}")
 
-    return load_configuration(
+    return _config.load_configuration(
         cwd=cwd,
         root_override=getattr(namespace, "root", None),
         config_paths=list(getattr(namespace, "config", [])),
@@ -192,14 +194,14 @@ def _load_for_namespace(namespace: argparse.Namespace) -> LoadedConfig:
     )
 
 
-def _init(*, namespace: argparse.Namespace, stdout: TextWriter) -> int:
+def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> int:
     roots = list(namespace.orphan_root or [])
     if any(not root.strip() for root in roots):
-        raise CliError("orphan roots must not be blank")
+        raise _CliError("orphan roots must not be blank")
     if len(set(roots)) != len(roots):
-        raise CliError("orphan roots must be unique")
+        raise _CliError("orphan roots must be unique")
 
-    loaded = load_configuration(
+    loaded = _config.load_configuration(
         cwd=Path.cwd(),
         root_override=getattr(namespace, "root", None),
         config_paths=[],
@@ -207,7 +209,9 @@ def _init(*, namespace: argparse.Namespace, stdout: TextWriter) -> int:
     )
     if loaded.sources:
         sources = ", ".join(str(path) for path in loaded.sources)
-        raise CliError(f"mdrepo configuration already exists ({sources}); refusing to overwrite it")
+        raise _CliError(
+            f"mdrepo configuration already exists ({sources}); refusing to overwrite it"
+        )
 
     destination = loaded.root / "mdrepo.toml"
     content = _starter_configuration(
@@ -218,9 +222,9 @@ def _init(*, namespace: argparse.Namespace, stdout: TextWriter) -> int:
         with destination.open("x", encoding="utf-8", newline="\n") as config_file:
             config_file.write(content)
     except FileExistsError as error:
-        raise CliError(f"configuration file already exists: {destination}") from error
+        raise _CliError(f"configuration file already exists: {destination}") from error
     except OSError as error:
-        raise CliError(f"unable to create {destination}: {error}") from error
+        raise _CliError(f"unable to create {destination}: {error}") from error
 
     print(f"Created {destination}. Review its scope, then run `mdrepo check .`.", file=stdout)
     if not roots:
@@ -271,9 +275,9 @@ def _configuration_start(*, paths: list[str], explicit_root: Path | None) -> Pat
 def _dispatch(
     *,
     namespace: argparse.Namespace,
-    loaded: LoadedConfig,
-    stdout: TextWriter,
-    stderr: TextWriter,
+    loaded: _config.LoadedConfig,
+    stdout: _reporting.TextWriter,
+    stderr: _reporting.TextWriter,
 ) -> int:
     command = str(namespace.command)
     if command == "check":
@@ -281,54 +285,58 @@ def _dispatch(
     if command == "fix":
         return _fix(namespace=namespace, loaded=loaded, stdout=stdout, stderr=stderr)
     if command == "graph":
-        return _graph(namespace=namespace, loaded=loaded, stdout=stdout)
+        return _show_graph(namespace=namespace, loaded=loaded, stdout=stdout)
     if command == "rules":
-        return _rules(loaded=loaded, stdout=stdout)
+        return _show_rules(loaded=loaded, stdout=stdout)
     if command == "config":
-        return _config(loaded=loaded, stdout=stdout)
-    raise CliError(f"unknown command: {command}")
+        return _show_config(loaded=loaded, stdout=stdout)
+    raise _CliError(f"unknown command: {command}")
 
 
 def _check(
     *,
     namespace: argparse.Namespace,
-    loaded: LoadedConfig,
-    stdout: TextWriter,
-    stderr: TextWriter,
+    loaded: _config.LoadedConfig,
+    stdout: _reporting.TextWriter,
+    stderr: _reporting.TextWriter,
 ) -> int:
-    result = run_repository(
+    result = _engine.run_repository(
         loaded_config=loaded,
         requested_paths=list(namespace.paths),
     )
     rendered = result.diagnostics
     if namespace.show_suppressed:
         rendered = tuple((*rendered, *result.suppressed))
-    write_diagnostics(
+    _reporting.write_diagnostics(
         diagnostics=rendered,
         output_format=loaded.model.output,
         stream=stdout,
     )
     if namespace.summary:
         _write_summary(result=result, stream=stderr)
-    return int(should_fail(diagnostics=result.diagnostics, threshold=loaded.model.fail_on))
+    return int(
+        _reporting.should_fail(diagnostics=result.diagnostics, threshold=loaded.model.fail_on)
+    )
 
 
 def _fix(
     *,
     namespace: argparse.Namespace,
-    loaded: LoadedConfig,
-    stdout: TextWriter,
-    stderr: TextWriter,
+    loaded: _config.LoadedConfig,
+    stdout: _reporting.TextWriter,
+    stderr: _reporting.TextWriter,
 ) -> int:
-    if (namespace.dry_run or namespace.diff) and loaded.model.output is not OutputFormat.TEXT:
-        raise CliError("fix diffs require --format text")
+    if (
+        namespace.dry_run or namespace.diff
+    ) and loaded.model.output is not _models.OutputFormat.TEXT:
+        raise _CliError("fix diffs require --format text")
 
-    initial = run_repository(
+    initial = _engine.run_repository(
         loaded_config=loaded,
         requested_paths=list(namespace.paths),
     )
-    fixes = collect_fixes(initial.diagnostics)
-    fix_result = apply_fixes(
+    fixes = _fixes.collect_fixes(initial.diagnostics)
+    fix_result = _fixes.apply_fixes(
         fixes=fixes,
         root=loaded.root,
         encoding=loaded.model.encoding,
@@ -344,14 +352,14 @@ def _fix(
     if namespace.dry_run:
         remaining = initial
     else:
-        remaining = run_repository(
+        remaining = _engine.run_repository(
             loaded_config=loaded,
             requested_paths=list(namespace.paths),
         )
         rendered = remaining.diagnostics
         if namespace.show_suppressed:
             rendered = tuple((*rendered, *remaining.suppressed))
-        write_diagnostics(
+        _reporting.write_diagnostics(
             diagnostics=rendered,
             output_format=loaded.model.output,
             stream=stdout,
@@ -367,24 +375,26 @@ def _fix(
 
     if namespace.dry_run and fix_result.applied_count:
         return 1
-    return int(should_fail(diagnostics=remaining.diagnostics, threshold=loaded.model.fail_on))
+    return int(
+        _reporting.should_fail(diagnostics=remaining.diagnostics, threshold=loaded.model.fail_on)
+    )
 
 
-def _graph(
+def _show_graph(
     *,
     namespace: argparse.Namespace,
-    loaded: LoadedConfig,
-    stdout: TextWriter,
+    loaded: _config.LoadedConfig,
+    stdout: _reporting.TextWriter,
 ) -> int:
     if namespace.paths:
-        raise CliError("graph is repository-wide and does not accept path filters")
-    result = run_repository(
+        raise _CliError("graph is repository-wide and does not accept path filters")
+    result = _engine.run_repository(
         loaded_config=loaded,
         requested_paths=[],
         force_graph=True,
     )
     if result.graph is None:
-        raise CliError("unable to construct the document graph")
+        raise _CliError("unable to construct the document graph")
     _write_graph(
         graph=result.graph,
         root=result.root,
@@ -394,8 +404,8 @@ def _graph(
     return 0
 
 
-def _rules(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
-    if loaded.model.output is OutputFormat.JSON:
+def _show_rules(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) -> int:
+    if loaded.model.output is _models.OutputFormat.JSON:
         json.dump(
             [
                 {
@@ -405,7 +415,7 @@ def _rules(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
                     "name": metadata.name,
                     "rule_id": metadata.rule_id,
                 }
-                for metadata in RULE_METADATA
+                for metadata in _rules.RULE_METADATA
             ],
             stdout,
             indent=2,
@@ -414,7 +424,7 @@ def _rules(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
         stdout.write("\n")
         return 0
 
-    for metadata in RULE_METADATA:
+    for metadata in _rules.RULE_METADATA:
         fixable = "fixable" if metadata.fixable else "check-only"
         stdout.write(
             f"{metadata.rule_id}  {metadata.default_severity.value:<7}  "
@@ -424,7 +434,7 @@ def _rules(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
     return 0
 
 
-def _config(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
+def _show_config(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) -> int:
     payload = {
         "config": loaded.model.model_dump(by_alias=True, mode="json"),
         "root": str(loaded.root),
@@ -437,10 +447,10 @@ def _config(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
 
 def _write_graph(
     *,
-    graph: DocumentGraph,
+    graph: _graph.DocumentGraph,
     root: Path,
     graph_format: str,
-    stream: TextWriter,
+    stream: _reporting.TextWriter,
 ) -> None:
     relative_edges = {
         source.relative_to(root).as_posix(): sorted(
@@ -483,10 +493,12 @@ def _write_graph(
     stream.write(f"unreachable: {', '.join(unreachable) if unreachable else '(none)'}\n")
 
 
-def _write_summary(*, result: RunResult, stream: TextWriter) -> None:
-    errors = sum(diagnostic.severity is Severity.ERROR for diagnostic in result.diagnostics)
-    warnings = sum(diagnostic.severity is Severity.WARNING for diagnostic in result.diagnostics)
-    infos = sum(diagnostic.severity is Severity.INFO for diagnostic in result.diagnostics)
+def _write_summary(*, result: _engine.RunResult, stream: _reporting.TextWriter) -> None:
+    errors = sum(diagnostic.severity is _models.Severity.ERROR for diagnostic in result.diagnostics)
+    warnings = sum(
+        diagnostic.severity is _models.Severity.WARNING for diagnostic in result.diagnostics
+    )
+    infos = sum(diagnostic.severity is _models.Severity.INFO for diagnostic in result.diagnostics)
     stream.write(
         f"mdrepo: {errors} error(s), {warnings} warning(s), {infos} info finding(s), "
         f"{len(result.suppressed)} suppressed\n"

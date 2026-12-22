@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo.config import ConfigurationError, load_configuration
-from mdrepo.models import OutputFormat, Severity
+from mdrepo import _config, _models
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_LINKS_TABLE, TOOL_RULES_TABLE, TOOL_TABLE
 
 
@@ -28,7 +27,7 @@ check-case = false
         encoding="utf-8",
     )
 
-    loaded = load_configuration(
+    loaded = _config.load_configuration(
         cwd=tmp_path,
         root_override=None,
         config_paths=[],
@@ -36,8 +35,8 @@ check-case = false
     )
 
     assert loaded.root == tmp_path
-    assert loaded.model.fail_on is Severity.WARNING
-    assert loaded.model.output is OutputFormat.JSON
+    assert loaded.model.fail_on is _models.Severity.WARNING
+    assert loaded.model.output is _models.OutputFormat.JSON
     assert loaded.model.links.check_missing_targets is True
     assert loaded.model.links.check_case is False
     assert loaded.sources == (
@@ -50,7 +49,7 @@ def test_external_overlay_does_not_change_discovered_root(tmp_path: Path) -> Non
     overlay = tmp_path.parent / f"{tmp_path.name}-overlay.toml"
     overlay.write_text("[links]\ncheck-case = false\n", encoding="utf-8")
     try:
-        loaded = load_configuration(
+        loaded = _config.load_configuration(
             cwd=tmp_path,
             root_override=None,
             config_paths=[overlay],
@@ -70,8 +69,8 @@ def test_unknown_configuration_is_rejected(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    with pytest.raises(ConfigurationError, match="unknown-option"):
-        load_configuration(
+    with pytest.raises(_config.ConfigurationError, match="unknown-option"):
+        _config.load_configuration(
             cwd=tmp_path,
             root_override=None,
             config_paths=[],
@@ -95,8 +94,8 @@ reason = "Second documented exception."
         encoding="utf-8",
     )
 
-    with pytest.raises(ConfigurationError, match="exception IDs must be unique"):
-        load_configuration(
+    with pytest.raises(_config.ConfigurationError, match="exception IDs must be unique"):
+        _config.load_configuration(
             cwd=tmp_path,
             root_override=None,
             config_paths=[],
@@ -110,8 +109,8 @@ def test_unknown_rule_id_is_rejected(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    with pytest.raises(ConfigurationError, match="MDR999"):
-        load_configuration(
+    with pytest.raises(_config.ConfigurationError, match="MDR999"):
+        _config.load_configuration(
             cwd=tmp_path,
             root_override=None,
             config_paths=[],
@@ -134,8 +133,8 @@ def test_explicit_configuration_path_must_be_regular_file(
 
     monkeypatch.setattr(Path, "is_file", pretend_non_regular)
 
-    with pytest.raises(ConfigurationError, match="not a regular file"):
-        load_configuration(
+    with pytest.raises(_config.ConfigurationError, match="not a regular file"):
+        _config.load_configuration(
             cwd=tmp_path,
             root_override=None,
             config_paths=[config_path],

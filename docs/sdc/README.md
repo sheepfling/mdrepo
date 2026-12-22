@@ -93,6 +93,19 @@ in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview
 Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
 rule catalog via `rules`. `init` creates a sidecar and refuses to overwrite existing policy.
 
+### S7. Python API and visibility
+
+The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
+`mdrepo.gitignore`. Its complete API is `GitIgnorePolicy`, `GitIgnoreWalker`,
+`GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
+[query and traversal contract](../gitignore.md).
+
+Declare public names and intentional re-exports in `__all__`, including at the package
+root when it exports names. Prefix internal modules and module-private symbols with
+`_`. Internal modules may omit `__all__`. Import private modules directly or bind
+internal imports under underscored aliases. Use dependencies' public interfaces.
+These conventions define support commitments without restricting runtime access.
+
 ## D · Design notes
 
 Keep three sets distinct. A selected page can be reachable through an unselected page.

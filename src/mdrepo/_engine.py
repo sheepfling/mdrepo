@@ -6,21 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from mdrepo.config import LoadedConfig
-from mdrepo.exceptions import apply_exceptions
-from mdrepo.files import collect_project_markdown, select_requested_markdown
-from mdrepo.graph import DocumentGraph, build_document_graph
-from mdrepo.markdown import MarkdownParser
-from mdrepo.models import Diagnostic, Document
-from mdrepo.resolution import resolve_local_target
-from mdrepo.rules import (
-    BUILTIN_RULES,
-    RULES_BY_ID,
-    PolicyLink,
-    RuleContext,
-    configured_severity,
-    rule_enabled,
-)
+from mdrepo import _config, _exceptions, _files, _graph, _markdown, _models, _resolution, _rules
 
 
 class EngineError(RuntimeError):
@@ -32,16 +18,16 @@ class RunResult:
     """Complete repository run result."""
 
     root: Path
-    documents: dict[Path, Document]
-    selected_documents: tuple[Document, ...]
-    graph: DocumentGraph | None
-    diagnostics: tuple[Diagnostic, ...]
-    suppressed: tuple[Diagnostic, ...]
+    documents: dict[Path, _models.Document]
+    selected_documents: tuple[_models.Document, ...]
+    graph: _graph.DocumentGraph | None
+    diagnostics: tuple[_models.Diagnostic, ...]
+    suppressed: tuple[_models.Diagnostic, ...]
 
 
 def run_repository(
     *,
-    loaded_config: LoadedConfig,
+    loaded_config: _config.LoadedConfig,
     requested_paths: list[str],
     force_graph: bool = False,
     today: date | None = None,
@@ -49,15 +35,15 @@ def run_repository(
     """Parse the repository and evaluate every enabled focused rule."""
 
     root = loaded_config.root
-    project_paths = collect_project_markdown(root=root, config=loaded_config.model)
-    selected_paths = select_requested_markdown(
+    project_paths = _files.collect_project_markdown(root=root, config=loaded_config.model)
+    selected_paths = _files.select_requested_markdown(
         root=root,
         requested_paths=requested_paths,
         project_paths=project_paths,
     )
 
-    parser = MarkdownParser()
-    documents: dict[Path, Document] = {}
+    parser = _markdown.MarkdownParser()
+    documents: dict[Path, _models.Document] = {}
     for path in project_paths:
         try:
             text = path.read_bytes().decode(loaded_config.model.encoding)
@@ -67,14 +53,14 @@ def run_repository(
         documents[document.path] = document
 
     selected_documents = tuple(documents[path] for path in selected_paths)
-    policy_links: list[PolicyLink] = []
+    policy_links: list[_rules.PolicyLink] = []
     for document in selected_documents:
         for occurrence in document.policy_occurrences:
             policy_links.append(
-                PolicyLink(
+                _rules.PolicyLink(
                     document=document,
                     occurrence=occurrence,
-                    local=resolve_local_target(
+                    local=_resolution.resolve_local_target(
                         root=root,
                         document=document,
                         occurrence=occurrence,
@@ -82,15 +68,15 @@ def run_repository(
                 )
             )
 
-    graph: DocumentGraph | None = None
+    graph: _graph.DocumentGraph | None = None
     if force_graph or loaded_config.model.orphans.enabled:
-        graph = build_document_graph(
+        graph = _graph.build_document_graph(
             root=root,
             documents=documents,
             config=loaded_config.model,
         )
 
-    context = RuleContext(
+    context = _rules.RuleContext(
         root=root,
         config=loaded_config.model,
         documents=documents,
@@ -98,36 +84,36 @@ def run_repository(
         policy_links=tuple(policy_links),
         graph=graph,
     )
-    raw_diagnostics: list[Diagnostic] = []
-    for rule in BUILTIN_RULES:
-        if not rule_enabled(config=loaded_config.model, rule_id=rule.metadata.rule_id):
+    raw_diagnostics: list[_models.Diagnostic] = []
+    for rule in _rules.BUILTIN_RULES:
+        if not _rules.rule_enabled(config=loaded_config.model, rule_id=rule.metadata.rule_id):
             continue
         raw_diagnostics.extend(rule.check(context))
 
     configured = tuple(
         diagnostic.with_severity(
-            configured_severity(config=loaded_config.model, diagnostic=diagnostic)
+            _rules.configured_severity(config=loaded_config.model, diagnostic=diagnostic)
         )
         for diagnostic in _deduplicate(raw_diagnostics)
     )
-    exception_result = apply_exceptions(
+    exception_result = _exceptions.apply_exceptions(
         diagnostics=configured,
         config=loaded_config.model,
         today=today,
         report_unused=selected_paths == project_paths,
         enabled_rules={
             rule_id
-            for rule_id in RULES_BY_ID
-            if rule_enabled(config=loaded_config.model, rule_id=rule_id)
+            for rule_id in _rules.RULES_BY_ID
+            if _rules.rule_enabled(config=loaded_config.model, rule_id=rule_id)
         },
     )
 
     health = tuple(
         diagnostic.with_severity(
-            configured_severity(config=loaded_config.model, diagnostic=diagnostic)
+            _rules.configured_severity(config=loaded_config.model, diagnostic=diagnostic)
         )
         for diagnostic in exception_result.health
-        if rule_enabled(config=loaded_config.model, rule_id=diagnostic.rule_id)
+        if _rules.rule_enabled(config=loaded_config.model, rule_id=diagnostic.rule_id)
     )
     visible = _sort_diagnostics((*exception_result.visible, *health))
     suppressed = _sort_diagnostics(exception_result.suppressed)
@@ -141,8 +127,8 @@ def run_repository(
     )
 
 
-def _deduplicate(diagnostics: list[Diagnostic]) -> tuple[Diagnostic, ...]:
-    unique: dict[tuple[object, ...], Diagnostic] = {}
+def _deduplicate(diagnostics: list[_models.Diagnostic]) -> tuple[_models.Diagnostic, ...]:
+    unique: dict[tuple[object, ...], _models.Diagnostic] = {}
     for diagnostic in diagnostics:
         key = (
             diagnostic.rule_id,
@@ -156,7 +142,9 @@ def _deduplicate(diagnostics: list[Diagnostic]) -> tuple[Diagnostic, ...]:
     return tuple(diagnostic for diagnostic in unique.values())
 
 
-def _sort_diagnostics(diagnostics: tuple[Diagnostic, ...]) -> tuple[Diagnostic, ...]:
+def _sort_diagnostics(
+    diagnostics: tuple[_models.Diagnostic, ...],
+) -> tuple[_models.Diagnostic, ...]:
     return tuple(
         sorted(
             diagnostics,

@@ -11,8 +11,7 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit, urlunsplit
 
 from markdown_it.common.utils import unescapeAll
 
-from mdrepo.config import OrphanConfig
-from mdrepo.models import Document, LinkOccurrence
+from mdrepo import _config, _models
 
 # Tokens preserve source offsets while interpreting Markdown escapes and entities.
 _RAW_DESTINATION_TOKEN: Final[re.Pattern[str]] = re.compile(
@@ -28,7 +27,7 @@ _WINDOWS_ABSOLUTE: Final[re.Pattern[str]] = re.compile(r"^(?:[A-Za-z]:[\\/]|\\{2
 class LocalTargetResolution:
     """Filesystem interpretation of one local Markdown destination."""
 
-    occurrence: LinkOccurrence
+    occurrence: _models.LinkOccurrence
     parsed: SplitResult
     decoded_path: str
     has_backslashes: bool
@@ -73,8 +72,8 @@ class LocalTargetResolution:
 def resolve_local_target(
     *,
     root: Path,
-    document: Document,
-    occurrence: LinkOccurrence,
+    document: _models.Document,
+    occurrence: _models.LinkOccurrence,
 ) -> LocalTargetResolution | None:
     """Resolve a destination when it represents a local repository path."""
 
@@ -133,7 +132,7 @@ def resolve_local_target(
     suggested_target: str | None = None
     if candidate_path is not None and not outside_root:
         target_path = canonical_path or candidate_path
-        suggested_target = make_relative_target(
+        suggested_target = _make_relative_target(
             source=document.path,
             target=target_path,
             query=parsed.query,
@@ -232,7 +231,7 @@ def canonicalize_case(
     return current, current.exists(), mismatch
 
 
-def make_relative_target(
+def _make_relative_target(
     *,
     source: Path,
     target: Path,
@@ -250,8 +249,8 @@ def resolve_graph_document(
     *,
     root: Path,
     resolution: LocalTargetResolution,
-    documents: dict[Path, Document],
-    config: OrphanConfig,
+    documents: dict[Path, _models.Document],
+    config: _config.OrphanConfig,
 ) -> Path | None:
     """Resolve local paths, extensionless routes, and directory indexes to Markdown documents."""
 
@@ -295,7 +294,7 @@ def _document_candidate(
     *,
     root: Path,
     candidate: Path,
-    documents: dict[Path, Document],
+    documents: dict[Path, _models.Document],
 ) -> Path | None:
     canonical, exists, _ = canonicalize_case(root=root, candidate=candidate)
     if not exists or canonical is None:
