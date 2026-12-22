@@ -11,6 +11,7 @@ Rumdl and mdrepo may use the same `pyproject.toml`, but neither reads the other'
 # mdrepo-doc-example
 [tool.rumdl]
 flavor = "standard"
+line-length = 100
 extend-enable = ["MD029", "MD060"]
 
 [tool.rumdl.MD029]
@@ -18,6 +19,10 @@ style = "ordered"
 
 [tool.rumdl.MD060]
 style = "aligned"
+
+[tool.rumdl.MD013]
+line-length = 100
+tables = false
 
 [tool.rumdl.MD057]
 absolute-links = "ignore"

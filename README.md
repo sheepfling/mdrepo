@@ -117,6 +117,7 @@ A small paired configuration is often enough:
 # mdrepo-doc-example
 [tool.rumdl]
 flavor = "gfm"
+line-length = 100
 extend-enable = ["MD029", "MD060"]
 
 [tool.rumdl.MD029]
@@ -124,6 +125,10 @@ style = "ordered"
 
 [tool.rumdl.MD060]
 style = "aligned"
+
+[tool.rumdl.MD013]
+line-length = 100
+tables = false
 
 [tool.mdrepo.orphans]
 enabled = true
