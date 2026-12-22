@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -118,7 +119,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Enable mdrepo's missing-target fallback when rumdl is not used.",
     )
 
-    check = subparsers.add_parser("check", parents=[common], help="Check repository policy.")
+    rule_help = "Look up repair steps by ID with mdrepo rules MDR007."
+    check = subparsers.add_parser(
+        "check", parents=[common], help="Check repository policy.", epilog=rule_help
+    )
     check.add_argument(
         "paths",
         nargs="*",
@@ -131,7 +135,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     check.add_argument("--summary", action="store_true", help="Print a compact count summary.")
 
-    fix = subparsers.add_parser("fix", parents=[common], help="Apply only unambiguous safe fixes.")
+    fix = subparsers.add_parser(
+        "fix", parents=[common], help="Apply only unambiguous safe fixes.", epilog=rule_help
+    )
     fix.add_argument(
         "paths",
         nargs="*",
@@ -184,7 +190,12 @@ def _build_parser() -> argparse.ArgumentParser:
             "Use ID to narrow the display. --select and --ignore simulate check options."
         ),
     )
-    rules.add_argument("rule_id", nargs="?", metavar="ID", help="Look up one rule, e.g. MDR007.")
+    rules.add_argument(
+        "rule_id",
+        nargs="?",
+        metavar="ID",
+        help="Show an example, repair steps and a read-only command for one rule.",
+    )
     subparsers.add_parser("config", parents=[common], help="Print resolved configuration as JSON.")
     return parser
 
@@ -472,7 +483,16 @@ def _show_rules(
             f"{metadata.rule_id}  {metadata.default_severity.value:<7}  "
             f"{fixable:<10}  {metadata.name}\n"
         )
-        stdout.write(f"  {metadata.description}\n")
+        if metadata.rule_id == rule_id:
+            description = textwrap.fill(metadata.description, width=78, subsequent_indent="  ")
+            stdout.write(
+                f"  {description}\n"
+                f"  Example  {metadata.example}\n"
+                f"  Repair   {metadata.repair}\n"
+                f"  Try      {metadata.next_command}\n"
+            )
+        else:
+            stdout.write(f"  {metadata.description}\n")
     return 0
 
 

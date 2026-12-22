@@ -103,6 +103,9 @@ class RuleMetadata:
     description: str
     default_severity: Severity
     fixable: bool
+    example: str
+    repair: str
+    next_command: str
 
 
 @dataclass(frozen=True, slots=True)

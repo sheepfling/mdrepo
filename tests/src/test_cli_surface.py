@@ -296,3 +296,17 @@ def test_rule_reference_walkthrough(
     assert capsys.readouterr().out == preview
     assert repository.read_text("README.md") == '[Guide/](docs?lang=en#start "Read me")\n'
     assert repository.run(monkeypatch, "check", ".") == 0
+
+
+def test_guidance_is_limited_to_the_requested_text_entry(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert repository.run(monkeypatch, "rules", "--select", "MDR007") == 0
+    assert "Example" not in capsys.readouterr().out
+    assert repository.run(monkeypatch, "rules", "MDR007", "--format", "json") == 0
+    (record,) = json.loads(capsys.readouterr().out)
+    assert set(record) == {"rule_id", "name", "description", "default_severity", "fixable"}
+    assert repository.run(monkeypatch, "rules", "MDR007", "--effective") == 0
+    assert len(capsys.readouterr().out.splitlines()) == 1

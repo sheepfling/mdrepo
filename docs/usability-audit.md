@@ -54,12 +54,19 @@ missing-target switch. Add `--set links.check-missing-targets=true` and it repor
 `enabled`. Applying the same options to `check` changes the result from zero findings
 to one. The summary still counts findings only.
 
+## Follow-up on terminal repairs
+
+The single-rule text lookup now gives an example, a repair and a command to try.
+The CLI tests run the printed commands against [reference cases](sdc/cases.jsonl)
+for all 11 IDs and compare file bytes before and after. A graph inspection can
+exit successfully while listing unreachable pages. A useful preview can exit 1.
+
 ## Open usability questions
 
 - Can readers distinguish the configured policy from checks applicable to their files?
   Ask them to explain an enabled MDR101 when no root exists.
-- Can a reader resolve a finding without leaving the terminal? The CLI gives a brief
-  description. Detailed repairs live in the guide. Test whether users find it from the README.
+- Can readers discover `mdrepo rules ID` from `check --help` and use the suggested
+  command to resolve a finding without opening the guide?
 
 For a follow-up session, give a participant the sample repository and ask them to find
 the missing document, repair only the directory link and explain the remaining errors.

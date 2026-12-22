@@ -16,6 +16,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Local Markdown destinations must use POSIX forward slashes.",
         default_severity=_models.Severity.ERROR,
         fixable=True,
+        example="[Guide](docs\\guide.md) -> [Guide](docs/guide.md)",
+        repair="Use / for folders. Preserve escapes for Markdown punctuation.",
+        next_command="mdrepo fix . --select MDR001 --dry-run --format text",
     ),
     _models.RuleMetadata(
         rule_id="MDR002",
@@ -26,6 +29,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         ),
         default_severity=_models.Severity.ERROR,
         fixable=True,
+        example="From docs/start.md, /README.md can become ../README.md.",
+        repair="Use a shared copy for file: or drive paths. Give // URLs a scheme.",
+        next_command="mdrepo fix . --select MDR002 --dry-run --format text",
     ),
     _models.RuleMetadata(
         rule_id="MDR003",
@@ -33,6 +39,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="A local destination must remain inside the configured repository root.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
+        example="In the root README, ../plan.md leaves the checkout.",
+        repair="Check symlinks. Use an in-repo target or a published URL.",
+        next_command="mdrepo check . --select MDR003",
     ),
     _models.RuleMetadata(
         rule_id="MDR004",
@@ -40,6 +49,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Missing files. Off by default. Set links.check-missing-targets=true.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
+        example="[Guide](docs/old.md) points to a file that moved.",
+        repair="Restore the file or update the link. With rumdl, use MD057.",
+        next_command="mdrepo check . --select MDR004 --set links.check-missing-targets=true",
     ),
     _models.RuleMetadata(
         rule_id="MDR005",
@@ -47,6 +59,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Local path spelling must match on-disk case for cross-platform builds.",
         default_severity=_models.Severity.ERROR,
         fixable=True,
+        example="docs/guide.md -> docs/Guide.md if the file is named Guide.md.",
+        repair="Match every directory and filename to the spelling on disk.",
+        next_command="mdrepo fix . --select MDR005 --dry-run --format text",
     ),
     _models.RuleMetadata(
         rule_id="MDR006",
@@ -54,6 +69,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Local targets must not be excluded by Git or mdrepo discovery policy.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
+        example="build/report.md exists locally but matches an exclusion.",
+        repair="Check Git and mdrepo exclusions. Link to a tracked source.",
+        next_command="mdrepo check . --select MDR006",
     ),
     _models.RuleMetadata(
         rule_id="MDR007",
@@ -61,6 +79,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Existing local directory destinations must omit trailing slashes.",
         default_severity=_models.Severity.ERROR,
         fixable=True,
+        example="[Guide/](docs/?q=1#start) -> [Guide/](docs?q=1#start)",
+        repair="Trim trailing slashes from the path. Keep the label and suffix.",
+        next_command="mdrepo fix . --select MDR007 --dry-run --format text",
     ),
     _models.RuleMetadata(
         rule_id="MDR100",
@@ -68,6 +89,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="With orphans.enabled=true, at least one configured root must be a graph node.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
+        example="The only configured root, docs/index.md, has moved.",
+        repair="Set orphans.roots to existing Markdown pages included in discovery.",
+        next_command="mdrepo graph",
     ),
     _models.RuleMetadata(
         rule_id="MDR101",
@@ -75,6 +99,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="With orphans.enabled=true, link each page from a reachable document.",
         default_severity=_models.Severity.ERROR,
         fixable=False,
+        example="No link leads from README.md to docs/setup.md.",
+        repair="Link from a reachable page or add a genuine entry point to roots.",
+        next_command="mdrepo graph",
     ),
     _models.RuleMetadata(
         rule_id="MDR201",
@@ -82,6 +109,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Structured exceptions should not remain active past their expiry date.",
         default_severity=_models.Severity.WARNING,
         fixable=False,
+        example="An exception expiring on January 1 stops suppressing on January 2.",
+        repair="Find the ID. Fix the cause or renew with a current reason.",
+        next_command="mdrepo check . --show-suppressed --summary",
     ),
     _models.RuleMetadata(
         rule_id="MDR202",
@@ -89,6 +119,9 @@ RULE_METADATA: tuple[_models.RuleMetadata, ...] = (
         description="Review unused exceptions on a full check with the covered rule selected.",
         default_severity=_models.Severity.WARNING,
         fixable=False,
+        example="A standalone page gained a link. Its orphan exception may be stale.",
+        repair="Check the whole repo with the covered rule enabled before removal.",
+        next_command="mdrepo check . --show-suppressed --summary",
     ),
 )
 RULES_BY_ID: dict[str, _models.RuleMetadata] = {

@@ -38,7 +38,8 @@ cd /path/to/repository
 mdrepo check . --summary
 ```
 
-Look up a finding by ID in the [rule reference](docs/rules.md) or in the terminal.
+Use the ID from a finding to get a repair example and a read-only command in the terminal.
+The [rule reference](docs/rules.md) covers settings and edge cases.
 Preview edits before applying them. A preview exits with `1` when changes are available.
 
 ```bash
@@ -220,7 +221,7 @@ rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
 | `mdrepo fix --dry-run`               | Print proposed diffs and return `1` when edits are available.   |
 | `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
 | `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
-| `mdrepo rules [ID]`                  | List built-in defaults or look up one rule.                     |
+| `mdrepo rules [ID]`                  | List defaults or get a repair example and command for one ID.   |
 | `mdrepo rules [ID] --effective`      | Show configured severity and why a rule is disabled.            |
 | `mdrepo config`                      | Print the fully resolved configuration as JSON.                 |
 

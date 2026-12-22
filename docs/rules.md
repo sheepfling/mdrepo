@@ -6,6 +6,22 @@ Run these commands from the repository root.
 
 ```bash
 mdrepo rules MDR007
+```
+
+```text
+MDR007  error    fixable     directory-trailing-slash
+  Existing local directory destinations must omit trailing slashes.
+  Example  [Guide/](docs/?q=1#start) -> [Guide/](docs?q=1#start)
+  Repair   Trim trailing slashes from the path. Keep the label and suffix.
+  Try      mdrepo fix . --select MDR007 --dry-run --format text
+```
+
+The lookup prints a command you can run separately. Each suggestion checks files,
+shows the graph or previews edits. Use `--format text` on the lookup if your project
+defaults to JSON. To limit a preview to the file named in the diagnostic, replace
+`.` with that file.
+
+```bash
 mdrepo check README.md --select MDR007 --summary
 mdrepo fix README.md --select MDR007 --dry-run
 ```

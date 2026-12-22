@@ -38,6 +38,14 @@ def _snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
+def _write_case(case: Case, tmp_path: Path) -> None:
+    for name, content in case["files"].items():
+        path = tmp_path / name
+        assert path.resolve().is_relative_to(tmp_path.resolve())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode())
+
+
 @pytest.mark.parametrize("case", _cases(), ids=lambda case: case["id"])
 def test_sdc(
     case: Case,
@@ -46,12 +54,7 @@ def test_sdc(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    for name, content in case["files"].items():
-        path = tmp_path / name
-        assert path.resolve().is_relative_to(tmp_path.resolve())
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content.encode())
-
+    _write_case(case, tmp_path)
     args = case.get("args", ["."])
     before = _snapshot(tmp_path)
     status = _cli.main(["check", "--format", "json", *args])
@@ -71,3 +74,46 @@ def test_sdc(
         for _ in range(2):
             assert _cli.main(["fix", *args]) == 0
             assert _snapshot(tmp_path) == expected
+
+
+@pytest.mark.parametrize(
+    ("rule_id", "case_id", "marker", "status"),
+    [
+        ("MDR001", "combined-edit", "Docs/Guide", 1),
+        ("MDR002", "root-relative", "[Page](guide.md)", 1),
+        ("MDR003", "encoded-escape", "MDR003", 1),
+        ("MDR004", "missing-enabled", "MDR004", 1),
+        ("MDR005", "combined-edit", "Docs/Guide", 1),
+        ("MDR006", "ignored-target", "MDR006", 1),
+        ("MDR007", "shared-directory", "<docs?lang=en#start>", 1),
+        ("MDR100", "no-root", "roots: (none)", 0),
+        ("MDR101", "isolated-cycle", "unreachable: a.md, b.md", 0),
+        ("MDR201", "expired", "MDR201", 1),
+        ("MDR202", "unused", "MDR202", 0),
+    ],
+)
+def test_terminal_guidance_on_reference_cases(
+    rule_id: str,
+    case_id: str,
+    marker: str,
+    status: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    case = next(item for item in _cases() if item["id"] == case_id)
+    _write_case(case, tmp_path)
+    before = _snapshot(tmp_path)
+    assert _cli.main(["rules", rule_id]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert any(line.strip().startswith("Example ") for line in lines)
+    assert any(line.strip().startswith("Repair ") for line in lines)
+    (command,) = [line.split()[1:] for line in lines if line.strip().startswith("Try ")]
+    assert command[0] == "mdrepo"
+    assert command[1] in {"fix", "check", "graph"}
+    if command[1] == "fix":
+        assert "--dry-run" in command
+    assert _cli.main(command[1:]) == status
+    assert marker in capsys.readouterr().out
+    assert _snapshot(tmp_path) == before
