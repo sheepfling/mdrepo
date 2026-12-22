@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -126,19 +127,22 @@ class _Rule(Protocol):
     metadata: _models.RuleMetadata
 
     def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        """Evaluate this rule for one repository context."""
+        """Apply the same configuration gates used by the effective rule listing."""
 
-        ...
+        if disabled_reason(config=context.config, rule_id=self.metadata.rule_id):
+            return ()
+        return self._evaluate(context)
+
+    @abstractmethod
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]: ...
 
 
-class _NonPosixLocalLinkRule:
+class _NonPosixLocalLinkRule(_Rule):
     """MDR001 implementation."""
 
     metadata = RULES_BY_ID["MDR001"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.links.require_posix:
-            return ()
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             if link.local is None or not link.local.has_backslashes:
@@ -155,12 +159,12 @@ class _NonPosixLocalLinkRule:
         return tuple(diagnostics)
 
 
-class _AbsoluteLocalLinkRule:
+class _AbsoluteLocalLinkRule(_Rule):
     """MDR002 implementation."""
 
     metadata = RULES_BY_ID["MDR002"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             local = link.local
@@ -201,14 +205,12 @@ class _AbsoluteLocalLinkRule:
         return tuple(diagnostics)
 
 
-class _RepositoryEscapeRule:
+class _RepositoryEscapeRule(_Rule):
     """MDR003 implementation."""
 
     metadata = RULES_BY_ID["MDR003"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if context.config.links.allow_outside_root:
-            return ()
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
         return tuple(
             _link_diagnostic(
                 metadata=self.metadata,
@@ -220,14 +222,12 @@ class _RepositoryEscapeRule:
         )
 
 
-class _MissingLocalTargetRule:
+class _MissingLocalTargetRule(_Rule):
     """MDR004 implementation, disabled by default because rumdl already covers this area."""
 
     metadata = RULES_BY_ID["MDR004"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.links.check_missing_targets:
-            return ()
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
 
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
@@ -251,14 +251,12 @@ class _MissingLocalTargetRule:
         return tuple(diagnostics)
 
 
-class _LocalTargetCaseRule:
+class _LocalTargetCaseRule(_Rule):
     """MDR005 implementation."""
 
     metadata = RULES_BY_ID["MDR005"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.links.check_case:
-            return ()
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
 
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
@@ -278,14 +276,12 @@ class _LocalTargetCaseRule:
         return tuple(diagnostics)
 
 
-class _NonDurableLocalTargetRule:
+class _NonDurableLocalTargetRule(_Rule):
     """MDR006 implementation."""
 
     metadata = RULES_BY_ID["MDR006"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.links.check_durable_targets:
-            return ()
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
 
         policy = _durability.TargetDurabilityPolicy.from_repository(
             root=context.root,
@@ -323,12 +319,12 @@ class _NonDurableLocalTargetRule:
         return tuple(diagnostics)
 
 
-class _DirectoryTrailingSlashRule:
+class _DirectoryTrailingSlashRule(_Rule):
     """MDR007 implementation."""
 
     metadata = RULES_BY_ID["MDR007"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
         return tuple(
             _link_diagnostic(
                 metadata=self.metadata,
@@ -342,13 +338,13 @@ class _DirectoryTrailingSlashRule:
         )
 
 
-class _MissingGraphRootRule:
+class _MissingGraphRootRule(_Rule):
     """MDR100 implementation."""
 
     metadata = RULES_BY_ID["MDR100"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.orphans.enabled or context.graph is None or context.graph.roots:
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+        if context.graph is None or context.graph.roots:
             return ()
         return (
             _models.Diagnostic(
@@ -360,13 +356,13 @@ class _MissingGraphRootRule:
         )
 
 
-class _OrphanDocumentRule:
+class _OrphanDocumentRule(_Rule):
     """MDR101 implementation."""
 
     metadata = RULES_BY_ID["MDR101"]
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        if not context.config.orphans.enabled or context.graph is None or not context.graph.roots:
+    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+        if context.graph is None or not context.graph.roots:
             return ()
 
         diagnostics: list[_models.Diagnostic] = []
@@ -405,22 +401,50 @@ BUILTIN_RULES: tuple[_Rule, ...] = (
 )
 
 
-def rule_enabled(*, config: _config.ApplicationConfig, rule_id: str) -> bool:
-    """Apply stable select/ignore semantics to one rule ID."""
+def selection_reason(*, config: _config.ApplicationConfig, rule_id: str) -> str | None:
+    """Explain selection separately because unused exceptions depend on selection alone."""
 
-    selected = set(config.rules.select)
-    ignored = set(config.rules.ignore)
-    if selected and rule_id not in selected:
-        return False
-    return rule_id not in ignored
+    if rule_id in config.rules.ignore:
+        return "listed in rules.ignore"
+    if config.rules.select and rule_id not in config.rules.select:
+        return "absent from rules.select"
+    return None
 
 
-def configured_severity(
-    *, config: _config.ApplicationConfig, diagnostic: _models.Diagnostic
-) -> _models.Severity:
-    """Return a rule-specific severity override or the emitted default."""
+def disabled_reason(*, config: _config.ApplicationConfig, rule_id: str) -> str | None:
+    """Return the first policy setting blocking a rule, independent of repository contents."""
 
-    return config.rules.severity.get(diagnostic.rule_id, diagnostic.severity)
+    excluded = selection_reason(config=config, rule_id=rule_id)
+    if excluded:
+        return excluded
+    if rule_id == "MDR001" and not config.links.require_posix:
+        return "links.require-posix=false"
+    if rule_id == "MDR003" and config.links.allow_outside_root:
+        return "links.allow-outside-root=true"
+    if rule_id == "MDR004" and not config.links.check_missing_targets:
+        return "links.check-missing-targets=false"
+    if rule_id == "MDR005" and not config.links.check_case:
+        return "links.check-case=false"
+    if rule_id == "MDR006" and not config.links.check_durable_targets:
+        return "links.check-durable-targets=false"
+    if rule_id in {"MDR100", "MDR101"} and not config.orphans.enabled:
+        return "orphans.enabled=false"
+    if rule_id == "MDR201" and not config.exception_policy.report_expired:
+        return "exception-policy.report-expired=false"
+    if rule_id == "MDR202" and not config.exception_policy.report_unused:
+        return "exception-policy.report-unused=false"
+    return None
+
+
+def configured_severity(*, config: _config.ApplicationConfig, rule_id: str) -> _models.Severity:
+    """Apply rule overrides after exception-policy severity and built-in defaults."""
+
+    severity = RULES_BY_ID[rule_id].default_severity
+    if rule_id == "MDR201":
+        severity = config.exception_policy.expired_severity
+    elif rule_id == "MDR202":
+        severity = config.exception_policy.unused_severity
+    return config.rules.severity.get(rule_id, severity)
 
 
 def _link_diagnostic(

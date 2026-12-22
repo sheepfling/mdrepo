@@ -221,6 +221,7 @@ rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
 | `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
 | `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
 | `mdrepo rules [ID]`                  | List built-in defaults or look up one rule.                     |
+| `mdrepo rules [ID] --effective`      | Show configured severity and why a rule is disabled.            |
 | `mdrepo config`                      | Print the fully resolved configuration as JSON.                 |
 
 Useful invocation overrides:
@@ -243,6 +244,7 @@ Exit statuses are stable:
 
 Choose an ID for examples, default settings and repair steps. A fix requires a verified
 destination. Selecting a rule leaves its feature settings unchanged.
+If a check stays quiet, try [`mdrepo rules --effective`](docs/rules.md#why-did-a-check-stay-quiet).
 
 | Rule                             | Purpose                                                      |           Safe fix |
 | -------------------------------- | ------------------------------------------------------------ | -----------------: |

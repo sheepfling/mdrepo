@@ -18,15 +18,37 @@ to see what remains across the repository. A fix can write files and still exit 
 
 ## Why did a check stay quiet?
 
-- `mdrepo rules` shows built-in defaults. `mdrepo rules --select MDR004,MDR007` narrows
-  that list. Use `mdrepo config` to see the actual root, configuration files and settings.
-- `--select` limits checks without turning on optional features. For example, a missing
-  file needs [MDR004](#mdr004) enabled. An ignored rule stays ignored even when selected.
+Inspect the project's settings before changing files. For example, with the default
+configuration, selecting [MDR004](#mdr004) still leaves missing-file checks off.
+
+```bash
+mdrepo rules MDR004 --effective --select MDR004
+```
+
+```text
+MDR004  disabled  error    missing-local-target  (links.check-missing-targets=false)
+```
+
+Here `error` is the severity a finding would have. To try the switch for one invocation,
+run `mdrepo rules MDR004 --effective --set links.check-missing-targets=true`. Repeat the
+same override on `check` to actually inspect files. No setting is saved.
+
+- `mdrepo rules` lists built-in defaults. In that view, `--select` and `--ignore` filter
+  the list. In `mdrepo rules --effective` they simulate the same options on `check`.
+  Disabled rules stay visible. Pass a positional ID to inspect just that rule.
+- The first blocking reason wins. Check `rules.ignore`, then `rules.select`, then the
+  feature switch. Use `mdrepo config` to find the root and configuration sources.
+- Enabled means the policy allows a check. File scope, graph roots and exceptions still
+  determine what gets reported. For instance, [MDR101](#mdr101) needs an eligible root.
 - Check the source against [discovery settings](configuration.md#top-level-keys).
   Explicit file paths still respect exclusions. Use `mdrepo check . --show-suppressed`
   to see findings covered by exceptions.
 - A warning is visible but passes the default error threshold. Use
   `mdrepo check . --fail-on warning` to make warnings fail CI.
+
+For automation, `mdrepo rules --effective --format json` returns an array with
+`rule_id`, `name`, `enabled`, `severity` and `disabled_reason` per rule. The reason
+is `null` when enabled. Use plain `rules --format json` for descriptions and fix support.
 
 The entries below give built-in defaults. A fix requires an unambiguous, verified
 destination span. Look for the `fix` line in text output or a non-null `fix` in JSON.

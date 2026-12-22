@@ -47,11 +47,17 @@ In a fresh temporary repository, put the following in `README.md`. Create
 5. Run `mdrepo graph`. Confirm the guide still reaches `docs/index.md` and only
    `lost.md` is unreachable. A full default check still reports MDR002 and MDR101.
 
+## Follow-up on silent checks
+
+`mdrepo rules MDR004 --effective --select MDR004` now identifies the disabled
+missing-target switch. Add `--set links.check-missing-targets=true` and it reports
+`enabled`. Applying the same options to `check` changes the result from zero findings
+to one. The summary still counts findings only.
+
 ## Open usability questions
 
-- Can a reader tell which optional checks ran without consulting `mdrepo config`?
-  The current summary counts findings only. Before adding output, test a separate
-  request for effective rule status against the catalog and configuration commands.
+- Can readers distinguish the configured policy from checks applicable to their files?
+  Ask them to explain an enabled MDR101 when no root exists.
 - Can a reader resolve a finding without leaving the terminal? The CLI gives a brief
   description. Detailed repairs live in the guide. Test whether users find it from the README.
 

@@ -170,10 +170,18 @@ def _build_parser() -> argparse.ArgumentParser:
     rules = subparsers.add_parser(
         "rules",
         parents=[common],
-        help="List built-in rules or look up a rule ID.",
+        help="List built-in rules or inspect project settings with --effective.",
         description=(
             "Show built-in defaults, including disabled rules. Use --select and --ignore "
             "to filter the catalog. Run mdrepo config to inspect project settings."
+        ),
+    )
+    rules.add_argument(
+        "--effective",
+        action="store_true",
+        help=(
+            "Show configured severity and why rules are disabled, without scanning files. "
+            "Use ID to narrow the display. --select and --ignore simulate check options."
         ),
     )
     rules.add_argument("rule_id", nargs="?", metavar="ID", help="Look up one rule, e.g. MDR007.")
@@ -421,13 +429,18 @@ def _show_graph(
 def _show_rules(
     *, namespace: argparse.Namespace, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter
 ) -> int:
-    # Project selection controls checks. Only explicit filters narrow the catalog.
-    selected = _split_rule_arguments(getattr(namespace, "select", []))
-    ignored = _split_rule_arguments(getattr(namespace, "ignore", []))
+    rule_id = None
     if namespace.rule_id is not None:
         rule_id = namespace.rule_id.strip().upper()
         if rule_id not in _rules.RULES_BY_ID:
             raise _CliError(f"unknown rule ID {rule_id!r}. Run mdrepo rules to list valid IDs.")
+    if namespace.effective:
+        return _show_effective_rules(loaded=loaded, stdout=stdout, rule_id=rule_id)
+
+    # Project selection controls checks. Only explicit filters narrow the catalog.
+    selected = _split_rule_arguments(getattr(namespace, "select", []))
+    ignored = _split_rule_arguments(getattr(namespace, "ignore", []))
+    if rule_id is not None:
         selected.append(rule_id)
     catalog = [
         rule
@@ -460,6 +473,36 @@ def _show_rules(
             f"{fixable:<10}  {metadata.name}\n"
         )
         stdout.write(f"  {metadata.description}\n")
+    return 0
+
+
+def _show_effective_rules(
+    *, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter, rule_id: str | None
+) -> int:
+    config = loaded.model
+    records: list[dict[str, object]] = []
+    for rule in _rules.RULE_METADATA:
+        if rule_id is not None and rule.rule_id != rule_id:
+            continue
+        reason = _rules.disabled_reason(config=config, rule_id=rule.rule_id)
+        severity = _rules.configured_severity(config=config, rule_id=rule.rule_id).value
+        if config.output is _models.OutputFormat.JSON:
+            records.append(
+                {
+                    "rule_id": rule.rule_id,
+                    "name": rule.name,
+                    "enabled": reason is None,
+                    "severity": severity,
+                    "disabled_reason": reason,
+                }
+            )
+        else:
+            state = "disabled" if reason else "enabled"
+            detail = f"  ({reason})" if reason else ""
+            stdout.write(f"{rule.rule_id}  {state:<8}  {severity:<7}  {rule.name}{detail}\n")
+    if config.output is _models.OutputFormat.JSON:
+        json.dump(records, stdout, indent=2, sort_keys=True)
+        stdout.write("\n")
     return 0
 
 

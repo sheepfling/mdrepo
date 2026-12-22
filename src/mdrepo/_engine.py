@@ -86,13 +86,11 @@ def run_repository(
     )
     raw_diagnostics: list[_models.Diagnostic] = []
     for rule in _rules.BUILTIN_RULES:
-        if not _rules.rule_enabled(config=loaded_config.model, rule_id=rule.metadata.rule_id):
-            continue
         raw_diagnostics.extend(rule.check(context))
 
     configured = tuple(
         diagnostic.with_severity(
-            _rules.configured_severity(config=loaded_config.model, diagnostic=diagnostic)
+            _rules.configured_severity(config=loaded_config.model, rule_id=diagnostic.rule_id)
         )
         for diagnostic in _deduplicate(raw_diagnostics)
     )
@@ -104,16 +102,16 @@ def run_repository(
         enabled_rules={
             rule_id
             for rule_id in _rules.RULES_BY_ID
-            if _rules.rule_enabled(config=loaded_config.model, rule_id=rule_id)
+            if _rules.selection_reason(config=loaded_config.model, rule_id=rule_id) is None
         },
     )
 
     health = tuple(
         diagnostic.with_severity(
-            _rules.configured_severity(config=loaded_config.model, diagnostic=diagnostic)
+            _rules.configured_severity(config=loaded_config.model, rule_id=diagnostic.rule_id)
         )
         for diagnostic in exception_result.health
-        if _rules.rule_enabled(config=loaded_config.model, rule_id=diagnostic.rule_id)
+        if _rules.disabled_reason(config=loaded_config.model, rule_id=diagnostic.rule_id) is None
     )
     visible = _sort_diagnostics((*exception_result.visible, *health))
     suppressed = _sort_diagnostics(exception_result.suppressed)

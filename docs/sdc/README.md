@@ -93,7 +93,11 @@ in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview
 Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
 rule catalog via `rules`. List all built-in defaults regardless of project selection.
 An explicit ID or `--select` narrows the catalog. Apply explicit `--ignore` last.
-Keep the JSON array format even for one rule. See the [rule reference](../rules.md).
+With `rules --effective`, resolve policy without reading Markdown. Apply selection and
+ignore options as for `check`. Show all rules unless a positional ID limits the display.
+Report configured severity and the first reason for disabling a rule (ignore, selection,
+then feature switch). Keep the JSON array format even for one rule in either view.
+See the [rule reference](../rules.md).
 `init` creates a sidecar and refuses to overwrite existing policy.
 
 ### S7. Python API and visibility
