@@ -1,5 +1,7 @@
 # mdrepo
 
+[Specification, design and conformance](docs/sdc/README.md)
+
 > **Portable links. Reachable docs. Exceptions that do not quietly live forever.**
 
 [![Python 3.10+][python-badge]][python]
@@ -258,7 +260,7 @@ pre-commit setup.
 
 `mdrepo` does not format Markdown, validate heading anchors, crawl external URLs, parse
 arbitrary raw HTML links, build documentation sites, or invoke other tools. The internal
-`Rule` protocol remains a small extension seam without committing the project to a public
+`_Rule` protocol remains a small extension seam without committing the project to a public
 plugin-loading system.
 
 ## Development

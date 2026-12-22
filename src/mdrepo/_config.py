@@ -10,8 +10,7 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from mdrepo._compat import tomllib
-from mdrepo.models import OutputFormat, Severity
+from mdrepo import _compat, _models, _overrides
 
 _CONFIG_FILENAMES = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
 _EXCEPTION_HEALTH_RULES = {"MDR201", "MDR202"}
@@ -35,7 +34,7 @@ def _to_kebab(value: str) -> str:
     return value.replace("_", "-")
 
 
-class ConfigModel(BaseModel):
+class _ConfigModel(BaseModel):
     """Strict base model with human-friendly kebab-case TOML aliases."""
 
     model_config = ConfigDict(
@@ -46,12 +45,12 @@ class ConfigModel(BaseModel):
     )
 
 
-class RuleSelectionConfig(ConfigModel):
+class _RuleSelectionConfig(_ConfigModel):
     """Rule selection and severity overrides."""
 
     select: list[str] = Field(default_factory=list)
     ignore: list[str] = Field(default_factory=list)
-    severity: dict[str, Severity] = Field(default_factory=dict)
+    severity: dict[str, _models.Severity] = Field(default_factory=dict)
 
     @field_validator("select", "ignore")
     @classmethod
@@ -60,11 +59,13 @@ class RuleSelectionConfig(ConfigModel):
 
     @field_validator("severity")
     @classmethod
-    def _normalize_severity_keys(cls, values: dict[str, Severity]) -> dict[str, Severity]:
+    def _normalize_severity_keys(
+        cls, values: dict[str, _models.Severity]
+    ) -> dict[str, _models.Severity]:
         return {key.strip().upper(): value for key, value in values.items()}
 
 
-class LinkConfig(ConfigModel):
+class _LinkConfig(_ConfigModel):
     """Portable local-link behavior not owned by a formatter."""
 
     require_posix: bool = True
@@ -75,7 +76,7 @@ class LinkConfig(ConfigModel):
     check_durable_targets: bool = True
 
 
-class OrphanConfig(ConfigModel):
+class OrphanConfig(_ConfigModel):
     """Rooted documentation-graph behavior."""
 
     enabled: bool = False
@@ -101,16 +102,16 @@ class OrphanConfig(ConfigModel):
         return normalized
 
 
-class ExceptionPolicyConfig(ConfigModel):
+class _ExceptionPolicyConfig(_ConfigModel):
     """Health reporting for structured exceptions."""
 
     report_expired: bool = True
     report_unused: bool = True
-    expired_severity: Severity = Severity.WARNING
-    unused_severity: Severity = Severity.WARNING
+    expired_severity: _models.Severity = _models.Severity.WARNING
+    unused_severity: _models.Severity = _models.Severity.WARNING
 
 
-class ExceptionConfig(ConfigModel):
+class ExceptionConfig(_ConfigModel):
     """One documented, narrow policy exception."""
 
     id: str = Field(min_length=1)
@@ -149,19 +150,19 @@ class ExceptionConfig(ConfigModel):
         return normalized or None
 
 
-class ApplicationConfig(ConfigModel):
+class ApplicationConfig(_ConfigModel):
     """Complete configuration for one repository run."""
 
     include: list[str] = Field(default_factory=lambda: ["*.md", "**/*.md"])
     respect_gitignore: bool = True
     exclude: list[str] = Field(default_factory=lambda: list(_DEFAULT_EXCLUDE_PATTERNS))
     encoding: str = "utf-8"
-    output: OutputFormat = OutputFormat.TEXT
-    fail_on: Severity = Severity.ERROR
-    rules: RuleSelectionConfig = Field(default_factory=RuleSelectionConfig)
-    links: LinkConfig = Field(default_factory=LinkConfig)
+    output: _models.OutputFormat = _models.OutputFormat.TEXT
+    fail_on: _models.Severity = _models.Severity.ERROR
+    rules: _RuleSelectionConfig = Field(default_factory=_RuleSelectionConfig)
+    links: _LinkConfig = Field(default_factory=_LinkConfig)
     orphans: OrphanConfig = Field(default_factory=OrphanConfig)
-    exception_policy: ExceptionPolicyConfig = Field(default_factory=ExceptionPolicyConfig)
+    exception_policy: _ExceptionPolicyConfig = Field(default_factory=_ExceptionPolicyConfig)
     exceptions: list[ExceptionConfig] = Field(default_factory=lambda: list[ExceptionConfig]())
 
     @model_validator(mode="before")
@@ -235,12 +236,15 @@ def load_configuration(
         section = _read_config_section(path)
         if section is None:
             continue
-        merged = deep_merge(merged, section)
+        merged = _overrides.deep_merge(merged, section)
         loaded_sources.append(path)
 
-    for expression in overrides:
-        key, value = parse_override(expression)
-        set_dotted_value(merged, key, value)
+    try:
+        for expression in overrides:
+            key, value = _overrides.parse_override(expression)
+            _overrides.set_dotted_value(merged, key, value)
+    except ValueError as error:
+        raise ConfigurationError(str(error)) from error
 
     try:
         model = ApplicationConfig.model_validate(merged)
@@ -256,65 +260,10 @@ def load_configuration(
     )
 
 
-def deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
-    """Recursively merge tables; lists and scalar values replace earlier values."""
-
-    merged = copy.deepcopy(base)
-    for key, value in overlay.items():
-        current = merged.get(key)
-        if isinstance(current, dict) and isinstance(value, dict):
-            merged[key] = deep_merge(
-                cast(dict[str, Any], current),
-                cast(dict[str, Any], value),
-            )
-        else:
-            merged[key] = copy.deepcopy(value)
-    return merged
-
-
-def parse_override(expression: str) -> tuple[str, Any]:
-    """Parse ``dotted.key=TOML_VALUE`` with a string fallback."""
-
-    key, separator, raw_value = expression.partition("=")
-    if not separator or not key.strip():
-        raise ConfigurationError(
-            f"configuration override must have the form KEY=VALUE: {expression!r}"
-        )
-
-    normalized_key = key.strip()
-    normalized_value = raw_value.strip()
-    if not normalized_value:
-        return normalized_key, ""
-
-    try:
-        value = tomllib.loads(f"value = {normalized_value}\n")["value"]
-    except tomllib.TOMLDecodeError:
-        value = normalized_value
-    return normalized_key, value
-
-
-def set_dotted_value(target: dict[str, Any], dotted_key: str, value: Any) -> None:
-    """Set a nested mapping value, creating intermediate tables as needed."""
-
-    parts = [part.strip().replace("_", "-") for part in dotted_key.split(".")]
-    if any(not part for part in parts):
-        raise ConfigurationError(f"invalid dotted configuration key: {dotted_key!r}")
-
-    current = target
-    for part in parts[:-1]:
-        child = current.setdefault(part, {})
-        if not isinstance(child, dict):
-            raise ConfigurationError(
-                f"cannot set {dotted_key!r}: {part!r} is not a configuration table"
-            )
-        current = cast(dict[str, Any], child)
-    current[parts[-1]] = value
-
-
 def _validate_known_rule_ids(config: ApplicationConfig) -> None:
-    from mdrepo.rules import RULES_BY_ID
+    from mdrepo import _rules
 
-    known = set(RULES_BY_ID)
+    known = set(_rules.RULES_BY_ID)
     configured = {
         *config.rules.select,
         *config.rules.ignore,
@@ -380,8 +329,8 @@ def _config_paths_at_root(root: Path) -> tuple[Path, ...]:
 
 def _pyproject_has_section(path: Path) -> bool:
     try:
-        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        parsed = _compat.tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, _compat.tomllib.TOMLDecodeError):
         return False
     tool = parsed.get("tool")
     return isinstance(tool, dict) and isinstance(cast(dict[str, Any], tool).get("mdrepo"), dict)
@@ -389,12 +338,12 @@ def _pyproject_has_section(path: Path) -> bool:
 
 def _read_config_section(path: Path) -> dict[str, Any] | None:
     try:
-        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+        parsed = _compat.tomllib.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
         raise ConfigurationError(f"unable to read configuration {path}: {error}") from error
     except UnicodeError as error:
         raise ConfigurationError(f"configuration is not UTF-8 text: {path}: {error}") from error
-    except tomllib.TOMLDecodeError as error:
+    except _compat.tomllib.TOMLDecodeError as error:
         raise ConfigurationError(f"invalid TOML in {path}: {error}") from error
 
     tool = parsed.get("tool")

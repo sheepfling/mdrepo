@@ -5,14 +5,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from mdrepo.config import (
-    ApplicationConfig,
-    ConfigurationError,
-    deep_merge,
-    parse_override,
-    set_dotted_value,
-)
-from mdrepo.models import Severity
+from mdrepo import _config, _models, _overrides
 
 
 @pytest.mark.parametrize(
@@ -28,32 +21,32 @@ def test_parse_override_accepts_typed_and_fallback_values(
     expression: str,
     expected: tuple[str, object],
 ) -> None:
-    assert parse_override(expression) == expected
+    assert _overrides.parse_override(expression) == expected
 
 
 @pytest.mark.parametrize("expression", ("missing", "=value", "   =value"))
 def test_parse_override_rejects_missing_or_blank_keys(expression: str) -> None:
-    with pytest.raises(ConfigurationError, match="KEY=VALUE"):
-        parse_override(expression)
+    with pytest.raises(ValueError, match="KEY=VALUE"):
+        _overrides.parse_override(expression)
 
 
 def test_set_dotted_value_normalizes_underscores_and_rejects_scalar_parents() -> None:
     target: dict[str, object] = {}
-    set_dotted_value(target, "rules.select", ["MDR001"])
+    _overrides.set_dotted_value(target, "rules.select", ["MDR001"])
     assert target == {"rules": {"select": ["MDR001"]}}
 
-    with pytest.raises(ConfigurationError, match="configuration table"):
-        set_dotted_value({"rules": "not-a-table"}, "rules.select", [])
+    with pytest.raises(ValueError, match="configuration table"):
+        _overrides.set_dotted_value({"rules": "not-a-table"}, "rules.select", [])
 
-    with pytest.raises(ConfigurationError, match="invalid dotted"):
-        set_dotted_value({}, "rules..select", [])
+    with pytest.raises(ValueError, match="invalid dotted"):
+        _overrides.set_dotted_value({}, "rules..select", [])
 
 
 def test_deep_merge_copies_nested_values_and_replaces_lists() -> None:
     base = {"links": {"check-case": True, "extensions": ["md"]}}
     overlay = {"links": {"require-posix": False, "extensions": ["markdown"]}}
 
-    merged = deep_merge(base, overlay)
+    merged = _overrides.deep_merge(base, overlay)
     assert merged == {
         "links": {
             "check-case": True,
@@ -65,7 +58,7 @@ def test_deep_merge_copies_nested_values_and_replaces_lists() -> None:
 
 
 def test_application_config_normalizes_rules_extensions_and_exceptions() -> None:
-    config = ApplicationConfig.model_validate(
+    config = _config.ApplicationConfig.model_validate(
         {
             "rules": {
                 "select": ["mdr001, MDR002", "MDR001"],
@@ -84,14 +77,16 @@ def test_application_config_normalizes_rules_extensions_and_exceptions() -> None
     )
 
     assert config.rules.select == ["MDR001", "MDR002"]
-    assert config.rules.severity == {"MDR001": Severity.WARNING}
+    assert config.rules.severity == {"MDR001": _models.Severity.WARNING}
     assert config.orphans.markdown_extensions == [".md", ".markdown"]
     assert config.exceptions[0].id == "temporary"
     assert config.exceptions[0].rule == "MDR101"
 
 
 def test_application_config_preserves_exclude_order_and_repetitions() -> None:
-    config = ApplicationConfig.model_validate({"exclude": ["**/dist/**", "notes/**", "notes/**"]})
+    config = _config.ApplicationConfig.model_validate(
+        {"exclude": ["**/dist/**", "notes/**", "notes/**"]}
+    )
 
     assert config.exclude.count("**/dist/**") == 2
     assert config.exclude.count("notes/**") == 2
@@ -110,7 +105,7 @@ def test_application_config_preserves_exclude_order_and_repetitions() -> None:
 )
 def test_application_config_rejects_invalid_policy_values(payload: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
-        ApplicationConfig.model_validate(payload)
+        _config.ApplicationConfig.model_validate(payload)
 
 
 @pytest.mark.parametrize(
@@ -129,7 +124,7 @@ def test_exception_fields_preserve_type_validation(
         field: value,
     }
     with pytest.raises(ValidationError):
-        ApplicationConfig.model_validate({"exceptions": [payload]})
+        _config.ApplicationConfig.model_validate({"exceptions": [payload]})
 
 
 @pytest.mark.parametrize(
@@ -147,4 +142,4 @@ def test_all_normalizers_preserve_non_string_type_validation(
     payload: dict[str, object],
 ) -> None:
     with pytest.raises(ValidationError):
-        ApplicationConfig.model_validate(payload)
+        _config.ApplicationConfig.model_validate(payload)

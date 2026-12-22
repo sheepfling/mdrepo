@@ -117,17 +117,18 @@ navigation model. In a MkDocs project, rumdl `MD074` can validate `mkdocs.yml` m
 
 ## Public import boundary
 
-The supported consumer interface is the `mdrepo` console command, its `python -m mdrepo`
-equivalent, and the focused Git-ignore API in the `mdrepo.gitignore` submodule:
-`mdrepo.gitignore.is_gitignored(root, target)`, `mdrepo.gitignore.GitIgnorePolicy`,
-`mdrepo.gitignore.GitIgnoreWalker`, `mdrepo.gitignore.GitIgnoreDecision`, and
-`mdrepo.gitignore.GitIgnoreError`.
-Modules such as `config`, `engine`, `markdown`, `resolution`, and `rules` are implementation
-modules rather than stable programmatic APIs.
+Use the `mdrepo` command or `python -m mdrepo` for repository checks.
+The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers version metadata
+and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
+
+Inside the package, use `from mdrepo import _config` and refer to
+`_config.ApplicationConfig`. Names shared between internal modules can remain unprefixed
+inside their defining private module. Keep helpers used only there underscored.
+Tests in `tests/src/test_package_surface.py` check exports and import boundaries.
 
 ## Extension seam
 
-The package has a typed `Rule` protocol and a deterministic built-in rule tuple. It deliberately has
+The package has a typed `_Rule` protocol and a deterministic built-in rule tuple. It deliberately has
 no entry-point loading or lifecycle hooks. A plugin system should be added only after at least two
 independently distributed rule packages establish the required API from real use.
 

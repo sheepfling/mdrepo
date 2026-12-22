@@ -1,0 +1,127 @@
+# mdrepo
+
+Repository policy specification · Draft 1
+
+Given a repository, its effective policy and today's date, report nonportable Markdown
+links, unreachable pages and expired or unused exceptions.
+Run offline. Leave formatting, heading validation, site navigation and HTTP checks to
+[other tools](../responsibility-boundary.md).
+
+For an existing local directory, `mdrepo check .` reports `MDR007`.
+`mdrepo fix .` changes only the destination. Readers still reach the same index.
+
+```diff
+-[Guide/](docs/?lang=en#start "Read me")
++[Guide/](docs?lang=en#start "Read me")
+```
+
+## S · Specification
+
+These requirements define intended behavior. If an example or implementation disagrees,
+resolve the discrepancy against this section.
+
+### S1. Establish scope
+
+Use the explicit root or search upward from the working directory for the nearest
+mdrepo configuration. Fall back to the nearest Git root, then the working directory.
+At the root, apply `[tool.mdrepo]` in `pyproject.toml`, then `mdrepo.toml`, then
+`.mdrepo.toml`. Apply explicit overlays in order, then dotted overrides. Merge tables,
+replace lists and scalars, and prepend the built-in exclusions to the final exclusion list.
+Preserve pattern order and repeats. Reject unknown keys and rule IDs.
+
+Discover regular, non-symlink Markdown files matching the [configured scope](../configuration.md).
+Skip Git-ignored sources by default. Explicit paths narrow the files diagnosed or edited.
+They cannot admit excluded files or shrink the graph used to determine reachability.
+
+### S2. Resolve destinations
+
+Check parsed links, images and reference definitions. Check a shared definition once.
+Leave code, raw HTML, external URLs and fragment-only or query-only references alone.
+Separate query and fragment before decoding the path. Resolve relative to the source
+document and check the resolved path against the repository boundary.
+
+- **MDR001** flags backslashes. **MDR005** flags incorrect on-disk case.
+- **MDR002** flags drive, UNC, home, file URI, protocol-relative and root-relative paths.
+  Policy may allow repository-root paths. **MDR003** flags escapes unless explicitly allowed.
+- **MDR004** reports missing local targets only when enabled. It defaults off.
+- **MDR006** flags existing targets excluded by mdrepo or the
+  [portable Git-ignore policy](../gitignore.md), even when inspecting ignored sources.
+- **MDR007** flags trailing separators on existing in-repository relative directories.
+  Leave files, missing paths, absolute paths and escapes out of this rule.
+
+### S3. Determine reachability
+
+Build a directed graph over all discovered, Git-unignored documents. Follow link uses,
+including references. Images and unused definitions add no edges. Try the document itself,
+then configured directory indexes, then enabled extensionless candidates in configured order.
+
+Orphan checks default off. When enabled, walk from every eligible configured root.
+If none exists, report **MDR100** once and omit **MDR101**. Otherwise report **MDR101**
+for each selected eligible page outside the walk. A disconnected cycle remains unreachable.
+
+### S4. Decide which findings count
+
+An empty selection enables all rules subject to their feature settings. Apply ignores last.
+Use the first active exception matching rule, source path and optional target.
+Require a unique ID and a reason. An exception remains active through its expiry date.
+Suppressed findings neither fail the run nor authorize edits.
+
+Report expired exceptions as **MDR201**. Report unused active exceptions as **MDR202**
+only with full source coverage and their rule selected. Both default to warnings and
+cannot themselves be excepted. Other rules default to errors. Honor severity overrides.
+
+### S5. Edit conservatively
+
+Only MDR001, existing root-relative MDR002, MDR005 and MDR007 may offer edits.
+Require an unambiguous replacement and verify the original destination span.
+Combine compatible corrections into one edit. Reject stale or conflicting edits.
+Preserve labels, titles, reference syntax, query, fragment, line endings and file mode.
+Replace each changed file atomically. Recheck after writing. With unchanged inputs,
+a second fix must leave every file byte-identical.
+
+### S6. Expose results
+
+Emit deterministic diagnostics with rule, severity, message and available source location
+in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview prints a diff.
+`fix --diff` writes and shows the diff. For checks and fixes, return:
+
+- **2** for invocation, configuration, discovery, parsing or safe-edit failure.
+- **1** for any visible finding meeting the threshold (default error), or any proposed
+  dry-run edit. After writing, judge the remaining findings.
+- **0** otherwise.
+
+Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
+rule catalog via `rules`. `init` creates a sidecar and refuses to overwrite existing policy.
+
+### S7. Python API and visibility
+
+The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
+`mdrepo.gitignore`. Its complete API is `GitIgnorePolicy`, `GitIgnoreWalker`,
+`GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
+[query and traversal contract](../gitignore.md).
+
+Declare public names and intentional re-exports in `__all__`, including at the package
+root when it exports names. Prefix internal modules and module-private symbols with
+`_`. Internal modules may omit `__all__`. Import private modules directly or bind
+internal imports under underscored aliases. Use dependencies' public interfaces.
+These conventions define support commitments without restricting runtime access.
+
+## D · Design notes
+
+Keep three sets distinct. A selected page can be reachable through an unselected page.
+An ignored page can be inspected but cannot connect two durable pages. A target can be
+a valid directory without being a graph node. Keep source spans beside resolved paths
+so several link uses can share one edit. See [implementation notes](../design.md).
+
+## C · Conformance
+
+Run `python -m pytest -q tests/scripts/test_sdc.py` from a development checkout.
+Each line of [cases.jsonl](cases.jsonl) describes an independent repository.
+Write `files` as exact UTF-8 under a fresh root with empty Git and global ignore state.
+Run `check --format json` with `args` (default `.`). Compare `exit` and every
+`[rule, path]` pair in `findings`, including duplicates. A null path means repository scope.
+For exit 2 require a reported error. Checks must preserve all bytes.
+
+When `edits` is present, preview without writing, apply, then repeat. Only the listed
+files may change, to the exact contents given. Both real fixes must exit cleanly.
+These cases sample the requirements. Passing them alone does not establish full conformance.

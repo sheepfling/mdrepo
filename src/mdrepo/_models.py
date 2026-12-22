@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from mdrepo._compat import StrEnum
+from mdrepo import _compat
 
 
-class Severity(StrEnum):
+class Severity(_compat.StrEnum):
     """Diagnostic severity."""
 
     INFO = "info"
@@ -16,7 +16,7 @@ class Severity(StrEnum):
     ERROR = "error"
 
 
-class OutputFormat(StrEnum):
+class OutputFormat(_compat.StrEnum):
     """Supported diagnostic output formats."""
 
     TEXT = "text"
@@ -24,7 +24,7 @@ class OutputFormat(StrEnum):
     GITHUB = "github"
 
 
-class LinkKind(StrEnum):
+class LinkKind(_compat.StrEnum):
     """Markdown construct that uses a destination."""
 
     LINK = "link"
@@ -32,7 +32,7 @@ class LinkKind(StrEnum):
     REFERENCE_DEFINITION = "reference-definition"
 
 
-class LinkSourceKind(StrEnum):
+class LinkSourceKind(_compat.StrEnum):
     """How a parsed destination is represented in source Markdown."""
 
     DIRECT = "direct"
