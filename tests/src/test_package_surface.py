@@ -1,8 +1,10 @@
 """Guard the supported Python API and imports used by the installed package."""
 
 import ast
+import inspect
 import pkgutil
 from pathlib import Path
+from typing import cast, get_args, get_origin, get_type_hints
 
 import gitignore_walk
 
@@ -17,7 +19,7 @@ def test_only_gitignore_is_a_public_submodule() -> None:
     assert {item.name for item in modules if not item.name.startswith("_")} == {"gitignore"}
     assert mdrepo.__all__ == ["__version__"]
     assert mdrepo.__version__
-    assert {name for name in vars(mdrepo) if not name.startswith("_")} == {"gitignore"}
+    assert get_type_hints(mdrepo)["__version__"] is str
 
 
 def test_gitignore_exports_only_the_supported_api() -> None:
@@ -29,13 +31,53 @@ def test_gitignore_exports_only_the_supported_api() -> None:
         "is_gitignored",
     }
     assert set(gitignore.__all__) == expected
-    assert {name for name in vars(gitignore) if not name.startswith("_")} == expected
     assert gitignore.GitIgnoreDecision is gitignore_walk.GitIgnoreDecision
     assert gitignore.GitIgnoreError is gitignore_walk.GitIgnoreError
     assert issubclass(gitignore.GitIgnoreError, RuntimeError)
 
 
-def test_imports_respect_private_module_boundaries() -> None:
+def test_public_attributes_and_reexported_decision() -> None:
+    assert get_type_hints(gitignore.GitIgnorePolicy)["root"] is Path
+    walker = get_type_hints(gitignore.GitIgnoreWalker)
+    assert walker["root"] is Path
+    assert walker["policy"] is gitignore.GitIgnorePolicy
+    assert (
+        get_type_hints(gitignore.GitIgnorePolicy.explain)["return"] is gitignore.GitIgnoreDecision
+    )
+
+
+def test_public_annotations_only_require_exported_mdrepo_types() -> None:
+    exports = [getattr(module, name) for module in (mdrepo, gitignore) for name in module.__all__]
+
+    def check_type(annotation: object) -> None:
+        # An intentional re-export can be defined in any implementation module.
+        origin = get_origin(annotation) or annotation
+        if inspect.isclass(origin) and origin.__module__.partition(".")[0] == "mdrepo":
+            assert origin in exports, f"No supported import for {origin}"
+        # get_args represents Callable's parameter types as a list.
+        args = (
+            cast(list[object], annotation) if isinstance(annotation, list) else get_args(annotation)
+        )
+        for argument in args:
+            check_type(argument)
+
+    def check_annotations(obj: object) -> None:
+        for name, annotation in get_type_hints(obj).items():
+            if not name.startswith("_"):
+                check_type(annotation)
+
+    for symbol in exports:
+        if inspect.isfunction(symbol) or inspect.isclass(symbol):
+            check_annotations(symbol)
+        if inspect.isclass(symbol):
+            for name, member in vars(symbol).items():
+                if inspect.isfunction(member) and (name == "__init__" or not name.startswith("_")):
+                    check_annotations(member)
+        elif get_origin(symbol) is not None:
+            check_type(symbol)
+
+
+def test_dependency_imports_respect_private_module_boundaries() -> None:
     for path in _PACKAGE.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -46,11 +88,7 @@ def test_imports_respect_private_module_boundaries() -> None:
                 assert alias.name != "*", location
                 if isinstance(node, ast.ImportFrom):
                     module = node.module or ""
-                    if module == "__future__":
-                        continue
-                    if node.level or module == "mdrepo" or module.startswith("mdrepo."):
-                        if module.split(".")[-1].startswith("_"):
-                            assert (alias.asname or alias.name).startswith("_"), location
+                    if node.level or module.partition(".")[0] in {"__future__", "mdrepo"}:
                         continue
                     assert not alias.name.startswith("_"), location
                 else:

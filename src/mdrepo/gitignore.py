@@ -1,10 +1,10 @@
 """Supported Git-ignore queries and traversal for mdrepo consumers."""
 
-import os as _os
-from collections import abc as _abc
-from pathlib import Path as _Path
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from os import PathLike
+from pathlib import Path
 
-import gitignore_walk as _walk
+import gitignore_walk
 from gitignore_walk import GitIgnoreDecision, GitIgnoreError
 
 __all__ = [
@@ -23,28 +23,30 @@ class GitIgnorePolicy:
     includes conventional global excludes, repository info/exclude, and repository ignore files.
     """
 
+    root: Path
+
     def __init__(
         self,
-        root: str | _os.PathLike[str],
+        root: str | PathLike[str],
         *,
-        initial_excludes: _abc.Sequence[str] = (),
+        initial_excludes: Sequence[str] = (),
     ) -> None:
-        self._backend = _walk.GitIgnorePolicy(root, initial_excludes=initial_excludes)
+        self._backend = gitignore_walk.GitIgnorePolicy(root, initial_excludes=initial_excludes)
         self.root = self._backend.root
 
-    def is_ignored(self, target: str | _os.PathLike[str]) -> bool:
+    def is_ignored(self, target: str | PathLike[str]) -> bool:
         """Return whether the target is ignored."""
         return self._backend.is_ignored(target)
 
-    def explain(self, target: str | _os.PathLike[str]) -> GitIgnoreDecision:
+    def explain(self, target: str | PathLike[str]) -> GitIgnoreDecision:
         """Explain the effective ignore decision and its source."""
         return self._backend.explain(target)
 
-    def is_ignored_many(self, targets: _abc.Iterable[str | _os.PathLike[str]]) -> tuple[bool, ...]:
+    def is_ignored_many(self, targets: Iterable[str | PathLike[str]]) -> tuple[bool, ...]:
         """Return decisions in input order using one fresh policy snapshot."""
         return tuple(self._backend.is_ignored_many(targets))
 
-    def resolve_target(self, target: str | _os.PathLike[str]) -> _Path:
+    def resolve_target(self, target: str | PathLike[str]) -> Path:
         """Resolve a target within the policy root."""
         return self._backend.resolve_target(target)
 
@@ -52,16 +54,19 @@ class GitIgnorePolicy:
 class GitIgnoreWalker:
     """Adapt mdrepo's ignored selector to gitignore-walk's selection API."""
 
+    root: Path
+    policy: GitIgnorePolicy
+
     def __init__(
         self,
-        root: str | _os.PathLike[str],
+        root: str | PathLike[str],
         *,
         policy: GitIgnorePolicy | None = None,
-        initial_excludes: _abc.Sequence[str] = (),
+        initial_excludes: Sequence[str] = (),
     ) -> None:
         self.policy = policy or GitIgnorePolicy(root, initial_excludes=initial_excludes)
         # These two adapters share one policy instance within this module.
-        self._walker = _walk.GitIgnoreWalker(
+        self._walker = gitignore_walk.GitIgnoreWalker(
             root,
             policy=self.policy._backend,  # pyright: ignore[reportPrivateUsage]
         )
@@ -69,13 +74,13 @@ class GitIgnoreWalker:
 
     def walk(
         self,
-        top: str | _os.PathLike[str] | None = None,
+        top: str | PathLike[str] | None = None,
         *,
         topdown: bool = True,
-        onerror: _abc.Callable[[OSError], object] | None = None,
+        onerror: Callable[[OSError], object] | None = None,
         follow_links: bool = False,
         ignored: bool | None = None,
-    ) -> _abc.Iterator[tuple[_Path, list[str], list[str]]]:
+    ) -> Iterator[tuple[Path, list[str], list[str]]]:
         """Walk safe entries; None selects all, True ignored, and False included."""
         if follow_links:
             raise ValueError("GitIgnoreWalker.walk does not follow symlinks")
@@ -88,13 +93,13 @@ class GitIgnoreWalker:
 
     def iter_files(
         self,
-        top: str | _os.PathLike[str] | None = None,
+        top: str | PathLike[str] | None = None,
         *,
         topdown: bool = True,
-        onerror: _abc.Callable[[OSError], object] | None = None,
+        onerror: Callable[[OSError], object] | None = None,
         follow_links: bool = False,
         ignored: bool | None = None,
-    ) -> _abc.Iterator[_Path]:
+    ) -> Iterator[Path]:
         """Yield safe file paths with the same options as walk()."""
         for directory, _, filenames in self.walk(
             top,
@@ -107,8 +112,8 @@ class GitIgnoreWalker:
 
 
 def is_gitignored(
-    root: str | _os.PathLike[str] | _Path,
-    target: str | _os.PathLike[str] | _Path,
+    root: str | PathLike[str],
+    target: str | PathLike[str],
 ) -> bool:
     """Return whether ``target`` is ignored by the portable policy rooted at ``root``.
 

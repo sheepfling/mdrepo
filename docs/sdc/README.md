@@ -134,11 +134,20 @@ The package exports `mdrepo.__version__`. Import Git-ignore operations directly 
 `GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
 [query and traversal contract](../gitignore.md).
 
-Declare public names and intentional re-exports in `__all__`, including at the package
-root when it exports names. Prefix internal modules and module-private symbols with
-`_`. Internal modules may omit `__all__`. Import private modules directly or bind
-internal imports under underscored aliases. Use dependencies' public interfaces.
-These conventions define support commitments without restricting runtime access.
+Public modules declare supported names and intentional re-exports in `__all__`.
+Package initializers do the same when they provide an API. Other names may be
+accessible at runtime and carry no support commitment.
+
+The contract includes parameter and return types, public attributes and type aliases.
+Every type a consumer needs to name, construct or implement must have a supported
+import path. A public re-export can provide that path for an internal definition.
+Use existing public paths for standard library, dependency and project types.
+Referencing a type does not require another re-export. Incompatible changes to
+these contracts or their supported import paths are breaking changes.
+
+Prefix internal modules, packages and module-private helpers with `_` where appropriate.
+Internal modules may omit `__all__`. Use conventional imports and aliases. Package
+code can share its own internals and must use dependencies' public APIs.
 
 ## D · Design notes
 

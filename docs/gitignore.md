@@ -28,6 +28,12 @@ except GitIgnoreError as error:
     raise RuntimeError("repository ignore policy could not be evaluated") from error
 ```
 
+The package ships inline types. Both `GitIgnorePolicy.root` and `GitIgnoreWalker.root`
+are `pathlib.Path` objects. `GitIgnoreWalker.policy` is a `GitIgnorePolicy`.
+Import `GitIgnoreDecision` and `GitIgnoreError` as shown above. These are the same
+classes exported by `gitignore_walk`, so type annotations and exception handlers
+work through either public path.
+
 For repeated checks or repository traversal, initialize the engine once. Its `walk()` method uses
 an `os.walk`-style result and can filter to ignored or unignored entries. With `ignored=True`, it
 returns only ignored child names but still traverses safe unignored directories so nested ignored

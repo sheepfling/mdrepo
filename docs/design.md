@@ -126,10 +126,13 @@ Use the `mdrepo` command or `python -m mdrepo` for repository checks.
 The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers version metadata
 and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
 
-Inside the package, use `from mdrepo import _config` and refer to
-`_config.ApplicationConfig`. Names shared between internal modules can remain unprefixed
-inside their defining private module. Keep helpers used only there underscored.
-Tests in `tests/src/test_package_surface.py` check exports and import boundaries.
+Inside the package, `from mdrepo import _config` and `_config.ApplicationConfig`
+are conventional ways to share an internal type. Ordinary imports may keep their
+usual names, even in public modules. Use `__all__` to declare supported exports.
+
+`tests/src/test_package_surface.py` checks import paths and types in public
+annotations, including nested types. `python -m scripts.check_pyright` runs strict
+checking and verifies type completeness for the package marked by `py.typed`.
 
 ## Extension seam
 
