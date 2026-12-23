@@ -1,5 +1,8 @@
 # Design
 
+For implementation and review, follow the [Python engineering policy](../CONTRIBUTING.md).
+The [specification](sdc/README.md) defines the behavior these decisions support.
+
 ## Purpose
 
 The tool owns only policy that requires repository context. Rumdl remains the Markdown linter,
@@ -140,8 +143,8 @@ aligned with the supported minimum.
 
 Use syntax understood by 3.10. Defer native `type` statements and type parameters
 until the minimum reaches 3.12. The TOML reader and string enum fallbacks live in
-`mdrepo._compat`. Remove those fallbacks once the minimum reaches 3.11. Revisit
-the baseline when planning a breaking release.
+`mdrepo._compat`. Keep those fallbacks while supporting 3.10. Raising the minimum
+requires an explicit breaking change.
 
 ## Public import boundary
 

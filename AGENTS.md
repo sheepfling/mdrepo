@@ -1,5 +1,24 @@
 # Agent guidance
 
+## Working on mdrepo
+
+Before implementing or reviewing a change, read the
+[Python engineering policy](CONTRIBUTING.md) and the relevant
+[specification](docs/sdc/README.md). Apply them without waiting for a review comment.
+
+- **Keep Python 3.10.** This minimum is intentional. Use `mdrepo._compat` for
+  version differences. Revisit the minimum only as an explicit compatibility change.
+- Check the public import path of every exposed type. Keep ordinary import names.
+  Use `__all__` to declare exports.
+- Parse rule IDs once. Keep feature settings with rule metadata and use the same
+  decisions for execution, inspection and reporting.
+- Follow the [review and verification steps](CONTRIBUTING.md#review-and-verification).
+  When a review identifies a recurring problem, add a focused regression test or
+  lint check where practical. Put durable engineering guidance in `CONTRIBUTING.md`
+  and implementation rationale in the [design notes](docs/design.md).
+
+## Adopting the tools elsewhere
+
 When asked to help adopt `rumdl` and `mdrepo` in another repository:
 
 - Read [the adoption guide](docs/adopting.md) and [the CI integration guide](docs/ci-integration.md).

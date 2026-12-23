@@ -290,6 +290,9 @@ plugin-loading system.
 
 ## Development
 
+Read the [Python engineering policy and review guide](CONTRIBUTING.md) before changing
+mdrepo. The [specification](docs/sdc/README.md) defines supported behavior.
+
 Create a Python 3.10 or newer environment, install the development dependencies, and run the same
 read-only gate used by hosted CI:
 
@@ -303,8 +306,8 @@ python -m scripts.ci
 On PowerShell, use `.venv\Scripts\Activate.ps1` to activate the environment. Development versions
 are inferred from Git tags; exact release tags retain their tagged version.
 
-During development, apply safe fixes first and then rerun the read-only gate with
-`python -m scripts.ci --fix` followed by `python -m scripts.ci`.
+`python -m scripts.ci --fix` can rewrite source files and Markdown. When using it,
+review the diff and rerun `python -m scripts.ci` to verify the result.
 
 For a broader local compatibility sweep, run `python -m scripts.ci_matrix`. It discovers installed
 Python versions from 3.10 through 3.15, creates or refreshes an isolated `.venv-ci-<version>` for

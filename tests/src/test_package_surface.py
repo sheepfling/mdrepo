@@ -58,7 +58,8 @@ def test_public_attributes_and_reexported_decision() -> None:
 
 
 def test_public_annotations_only_require_exported_mdrepo_types() -> None:
-    exports = [getattr(module, name) for module in (mdrepo, gitignore) for name in module.__all__]
+    modules = (mdrepo, gitignore)
+    exports = [getattr(module, name) for module in modules for name in module.__all__]
 
     def check_type(annotation: object) -> None:
         # An intentional re-export can be defined in any implementation module.
@@ -74,7 +75,12 @@ def test_public_annotations_only_require_exported_mdrepo_types() -> None:
 
     def check_annotations(obj: object) -> None:
         for name, annotation in get_type_hints(obj).items():
-            if not name.startswith("_"):
+            if not inspect.isclass(obj) or not name.startswith("_"):
+                check_type(annotation)
+
+    for module in modules:
+        for name, annotation in get_type_hints(module).items():
+            if name in module.__all__:
                 check_type(annotation)
 
     for symbol in exports:
@@ -82,8 +88,14 @@ def test_public_annotations_only_require_exported_mdrepo_types() -> None:
             check_annotations(symbol)
         if inspect.isclass(symbol):
             for name, member in vars(symbol).items():
-                if inspect.isfunction(member) and (name == "__init__" or not name.startswith("_")):
-                    check_annotations(member)
+                if name.startswith("_") and name != "__init__":
+                    continue
+                if isinstance(member, property):
+                    for accessor in (member.fget, member.fset, member.fdel):
+                        if accessor is not None:
+                            check_annotations(accessor)
+                elif inspect.isfunction(member) or isinstance(member, (classmethod, staticmethod)):
+                    check_annotations(getattr(symbol, name))
         elif get_origin(symbol) is not None:
             check_type(symbol)
 
