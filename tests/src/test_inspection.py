@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from mdrepo import _cli
+from mdrepo._cli import main
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_ORPHANS_TABLE, TOOL_TABLE
 from tests.support import RepositoryBuilder
 
@@ -223,25 +223,25 @@ def test_nested_commands_keep_the_explicit_file_and_directory_in_scope(
     original = outer.read_bytes()
     monkeypatch.chdir(inner.parent)
 
-    assert _cli.main(["doctor", "README.md", "--format", "json"]) == 0
+    assert main(["doctor", "README.md", "--format", "json"]) == 0
     assert json.loads(capsys.readouterr().out)["path"] == "docs/README.md"
-    assert _cli.main(["graph", "--explain", "README.md"]) == 0
+    assert main(["graph", "--explain", "README.md"]) == 0
     assert "Shortest route: README.md -> docs/README.md" in capsys.readouterr().out
-    assert _cli.main(["check", ".", "--summary"]) == 1
+    assert main(["check", ".", "--summary"]) == 1
     out, err = capsys.readouterr()
     assert "1 of 2 documents selected" in err and out.startswith("docs/README.md:")
-    assert _cli.main(["check", "--summary"]) == 1
+    assert main(["check", "--summary"]) == 1
     assert "2 of 2 documents selected" in capsys.readouterr().err
-    assert _cli.main(["check", "README.md", "../README.md", "--summary"]) == 1
+    assert main(["check", "README.md", "../README.md", "--summary"]) == 1
     assert "2 of 2 documents selected" in capsys.readouterr().err
 
-    assert _cli.main(["fix", "README.md", "--dry-run"]) == 1
+    assert main(["fix", "README.md", "--dry-run"]) == 1
     assert capsys.readouterr().out.startswith("--- a/docs/README.md")
-    assert _cli.main(["fix", "README.md"]) == 0
+    assert main(["fix", "README.md"]) == 0
     assert outer.read_bytes() == original
     assert inner.read_text(encoding="utf-8") == "[Home](../README.md)\n"
     capsys.readouterr()
-    assert _cli.main(["fix", "--root", "..", "README.md", "--dry-run"]) == 1
+    assert main(["fix", "--root", "..", "README.md", "--dry-run"]) == 1
     assert capsys.readouterr().out.startswith("--- a/README.md")
 
 
@@ -254,7 +254,7 @@ def test_missing_local_file_never_falls_back_to_a_file_at_the_project_root(
     original = outer.read_bytes()
     inner = repository.markdown("docs/index.md", "# Docs\n")
     monkeypatch.chdir(inner.parent)
-    assert _cli.main(["fix", "README.md"]) == 2
+    assert main(["fix", "README.md"]) == 2
     assert "does not exist" in capsys.readouterr().err
     assert outer.read_bytes() == original
 

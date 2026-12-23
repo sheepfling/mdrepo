@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from gitignore_walk import matches_gitignore, parse_gitignore
 
-from mdrepo import _cli, _config, _durability, _exceptions, _files, _models
+from mdrepo._cli import main
+from mdrepo._config import ApplicationConfig
+from mdrepo._durability import TargetDurabilityPolicy
+from mdrepo._exceptions import apply_exceptions
+from mdrepo._files import collect_project_markdown
+from mdrepo._models import Diagnostic, RuleId, Severity
 from mdrepo.gitignore import (
     GitIgnoreDecision,
     GitIgnoreError,
@@ -28,7 +33,7 @@ def test_baseline_patterns_accept_one_pass_iterables(repository: RepositoryBuild
 def test_durability_factory_preserves_subclass_and_accepts_one_pass_patterns(
     repository: RepositoryBuilder,
 ) -> None:
-    class Policy(_durability.TargetDurabilityPolicy):
+    class Policy(TargetDurabilityPolicy):
         pass
 
     page = repository.markdown("draft.md", "# Draft")
@@ -56,7 +61,7 @@ def test_durability_policy_matches_gitignore_pattern_forms(
 ) -> None:
     repository.write_text(".gitignore", f"{pattern}\n")
     target = repository.write_text(relative, "target\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -110,7 +115,7 @@ def test_durability_policy_honors_gitignore_and_mdrepo_overrides(
     keep = repository.write_text("docs/keep.md", "# Keep\n")
     drop = repository.write_text("docs/drop.md", "# Drop\n")
     artifact = repository.write_text("artifacts/keep.txt", "artifact\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=("artifacts/**", "!artifacts/keep.txt"),
     )
@@ -126,7 +131,7 @@ def test_directory_only_pattern_does_not_ignore_regular_file(
 ) -> None:
     repository.write_text(".gitignore", "build/\n")
     target = repository.write_text("build", "regular file\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -147,7 +152,7 @@ def test_gitignore_cannot_reinclude_descendant_without_reincluding_parent(
 ) -> None:
     repository.write_text(".gitignore", "ignored/\n!ignored/keep.md\n")
     target = repository.write_text("ignored/keep.md", "target\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -163,7 +168,7 @@ def test_gitignore_can_reinclude_parent_before_descendant(
         "ignored/\n!ignored/\n!ignored/keep.md\n",
     )
     target = repository.write_text("ignored/keep.md", "target\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -176,7 +181,7 @@ def test_nested_gitignore_is_applied_to_target(
 ) -> None:
     repository.write_text("docs/.gitignore", "drafts/\n")
     target = repository.write_text("docs/drafts/guide.md", "target\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -456,7 +461,7 @@ def test_durability_handles_spaces_newlines_and_long_names(
         f"ignored/{'x' * 160}.md",
     )
     targets = [repository.write_text(relative, "target\n") for relative in relative_paths]
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -468,7 +473,7 @@ def test_durability_handles_spaces_newlines_and_long_names(
 def test_durability_handles_newline_names(repository: RepositoryBuilder) -> None:
     repository.write_text(".gitignore", "ignored/\n")
     target = repository.write_text("ignored/with\nnewline.md", "target\n")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -482,7 +487,7 @@ def test_repeated_classification_uses_current_gitignore_contents(
     ignore = repository.root / ".gitignore"
     target = repository.write_text("scratch/guide.md", "target\n")
     ignore.write_text("scratch/\n", encoding="utf-8")
-    policy = _durability.TargetDurabilityPolicy.from_repository(
+    policy = TargetDurabilityPolicy.from_repository(
         root=repository.root,
         exclude_patterns=(),
     )
@@ -506,7 +511,7 @@ def test_durability_policy_does_not_require_git_executable(
     (tmp_path / "scratch" / "guide.md").write_text("# Scratch\n", encoding="utf-8")
     (tmp_path / "README.md").write_text("[Scratch](scratch/guide.md)\n", encoding="utf-8")
 
-    assert _cli.main(["check", "."]) == 1
+    assert main(["check", "."]) == 1
     assert "MDR006" in capsys.readouterr().out
 
 
@@ -520,7 +525,7 @@ def test_unreadable_gitignore_is_a_reported_cli_error(
     (tmp_path / "target.txt").write_text("target\n", encoding="utf-8")
     (tmp_path / "README.md").write_text("[Target](target.txt)\n", encoding="utf-8")
 
-    assert _cli.main(["check", "."]) == 2
+    assert main(["check", "."]) == 2
     assert "unable to read Git-ignore source" in capsys.readouterr().err
 
 
@@ -534,7 +539,7 @@ def test_malformed_gitignore_is_a_reported_cli_error(
     (tmp_path / "target.txt").write_text("target\n", encoding="utf-8")
     (tmp_path / "README.md").write_text("[Target](target.txt)\n", encoding="utf-8")
 
-    assert _cli.main(["check", "."]) == 2
+    assert main(["check", "."]) == 2
     error = capsys.readouterr().err
     assert "invalid Git-ignore pattern" in error
     assert "bad character range z-a" in error
@@ -543,16 +548,16 @@ def test_malformed_gitignore_is_a_reported_cli_error(
 def test_malformed_discovery_pattern_is_a_reported_policy_error(
     repository: RepositoryBuilder,
 ) -> None:
-    config = _config.ApplicationConfig.model_validate({"include": ["[z-a]"]})
+    config = ApplicationConfig.model_validate({"include": ["[z-a]"]})
 
     with pytest.raises(GitIgnoreError, match="mdrepo include policy"):
-        _files.collect_project_markdown(root=repository.root, config=config)
+        collect_project_markdown(root=repository.root, config=config)
 
 
 def test_malformed_exception_pattern_is_a_reported_policy_error(
     repository: RepositoryBuilder,
 ) -> None:
-    config = _config.ApplicationConfig.model_validate(
+    config = ApplicationConfig.model_validate(
         {
             "exceptions": [
                 {
@@ -566,12 +571,12 @@ def test_malformed_exception_pattern_is_a_reported_policy_error(
     )
 
     with pytest.raises(GitIgnoreError, match="exception 'bad-path'"):
-        _exceptions.apply_exceptions(
+        apply_exceptions(
             diagnostics=(
-                _models.Diagnostic(
-                    rule_id=_models.RuleId.NON_POSIX_LINK,
+                Diagnostic(
+                    rule_id=RuleId.NON_POSIX_LINK,
                     message="finding",
-                    severity=_models.Severity.ERROR,
+                    severity=Severity.ERROR,
                 ),
             ),
             config=config,
@@ -601,13 +606,11 @@ def test_portable_scope_reads_global_and_repository_excludes(
     assert policy.is_ignored_many((global_target, local_target, kept)) == (True, True, False)
     assert policy.explain(global_target).source is not None
     assert policy.explain(local_target).source is not None
-    assert _files.collect_project_markdown(
-        root=repository.root, config=_config.ApplicationConfig()
-    ) == (kept,)
+    assert collect_project_markdown(root=repository.root, config=ApplicationConfig()) == (kept,)
     assert set(
-        _files.collect_project_markdown(
+        collect_project_markdown(
             root=repository.root,
-            config=_config.ApplicationConfig.model_validate({"respect-gitignore": False}),
+            config=ApplicationConfig.model_validate({"respect-gitignore": False}),
         )
     ) == {global_target, local_target, kept}
 

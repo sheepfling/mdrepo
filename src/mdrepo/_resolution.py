@@ -12,7 +12,8 @@ from urllib.parse import SplitResult, quote, unquote, urlsplit, urlunsplit
 
 from markdown_it.common.utils import unescapeAll
 
-from mdrepo import _config, _models
+from mdrepo._config import OrphanConfig
+from mdrepo._models import Document, LinkOccurrence
 
 # Tokens preserve source offsets while interpreting Markdown escapes and entities.
 _RAW_DESTINATION_TOKEN: Final[re.Pattern[str]] = re.compile(
@@ -28,7 +29,7 @@ _WINDOWS_ABSOLUTE: Final[re.Pattern[str]] = re.compile(r"^(?:[A-Za-z]:[\\/]|\\{2
 class LocalTargetResolution:
     """Filesystem interpretation of one local Markdown destination."""
 
-    occurrence: _models.LinkOccurrence
+    occurrence: LinkOccurrence
     parsed: SplitResult
     decoded_path: str
     has_backslashes: bool
@@ -73,8 +74,8 @@ class LocalTargetResolution:
 def resolve_local_target(
     *,
     root: Path,
-    document: _models.Document,
-    occurrence: _models.LinkOccurrence,
+    document: Document,
+    occurrence: LinkOccurrence,
 ) -> LocalTargetResolution | None:
     """Resolve a destination when it represents a local repository path."""
 
@@ -266,7 +267,7 @@ def resolve_graph_document(
     root: Path,
     resolution: LocalTargetResolution,
     documents: Container[Path],
-    config: _config.OrphanConfig,
+    config: OrphanConfig,
 ) -> Path | None:
     """Resolve local paths, extensionless routes, and directory indexes to Markdown documents."""
 

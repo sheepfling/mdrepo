@@ -8,34 +8,38 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from mdrepo import _config, _durability, _graph, _models, _resolution
+from mdrepo._config import ApplicationConfig
+from mdrepo._durability import TargetDurabilityPolicy
+from mdrepo._graph import DocumentGraph
+from mdrepo._models import Diagnostic, Document, Fix, LinkKind, LinkOccurrence, RuleId, Severity
+from mdrepo._resolution import LocalTargetResolution
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _RuleMetadata:
     """Catalog entry and feature setting for one built-in rule."""
 
-    rule_id: _models.RuleId
+    rule_id: RuleId
     name: str
     description: str
-    default_severity: _models.Severity
+    default_severity: Severity
     fixable: bool
     example: str
     repair: str
     next_command: str
-    blocked_by: Callable[[_config.ApplicationConfig], str | None] | None = None
+    blocked_by: Callable[[ApplicationConfig], str | None] | None = None
 
 
-def _orphan_blocker(config: _config.ApplicationConfig) -> str | None:
+def _orphan_blocker(config: ApplicationConfig) -> str | None:
     return None if config.orphans.enabled else "orphans.enabled=false"
 
 
 RULE_METADATA: tuple[_RuleMetadata, ...] = (
     _RuleMetadata(
-        rule_id=_models.RuleId.NON_POSIX_LINK,
+        rule_id=RuleId.NON_POSIX_LINK,
         name="non-posix-local-link",
         description="Local Markdown destinations must use POSIX forward slashes.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=True,
         example="[Guide](docs\\guide.md) -> [Guide](docs/guide.md)",
         repair="Use / for folders. Preserve escapes for Markdown punctuation.",
@@ -45,23 +49,23 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.ABSOLUTE_LINK,
+        rule_id=RuleId.ABSOLUTE_LINK,
         name="absolute-local-link",
         description=(
             "Use relative paths. Only existing root-relative targets can be fixed. "
             "Replace machine paths and protocol-relative URLs manually."
         ),
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=True,
         example="From docs/start.md, /README.md can become ../README.md.",
         repair="Use a shared copy for file: or drive paths. Give // URLs a scheme.",
         next_command="mdrepo fix . --select MDR002 --dry-run --format text",
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.REPOSITORY_ESCAPE,
+        rule_id=RuleId.REPOSITORY_ESCAPE,
         name="link-escapes-repository",
         description="A local destination must remain inside the configured repository root.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=False,
         example="In the root README, ../plan.md leaves the checkout.",
         repair="Check symlinks. Use an in-repo target or a published URL.",
@@ -71,10 +75,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.MISSING_TARGET,
+        rule_id=RuleId.MISSING_TARGET,
         name="missing-local-target",
         description="Missing files. Off by default. Set links.check-missing-targets=true.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=False,
         example="[Guide](docs/old.md) points to a file that moved.",
         repair="Restore the file or update the link. With rumdl, use MD057.",
@@ -84,10 +88,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.TARGET_CASE,
+        rule_id=RuleId.TARGET_CASE,
         name="local-target-case",
         description="Local path spelling must match on-disk case for cross-platform builds.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=True,
         example="docs/guide.md -> docs/Guide.md if the file is named Guide.md.",
         repair="Match every directory and filename to the spelling on disk.",
@@ -95,10 +99,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         blocked_by=lambda config: None if config.links.check_case else "links.check-case=false",
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.NON_DURABLE_TARGET,
+        rule_id=RuleId.NON_DURABLE_TARGET,
         name="non-durable-local-target",
         description="Local targets must not be excluded by Git or mdrepo discovery policy.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=False,
         example="build/report.md exists locally but matches an exclusion.",
         repair="Check Git and mdrepo exclusions. Link to a tracked source.",
@@ -108,20 +112,20 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.DIRECTORY_SLASH,
+        rule_id=RuleId.DIRECTORY_SLASH,
         name="directory-trailing-slash",
         description="Existing local directory destinations must omit trailing slashes.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=True,
         example="[Guide/](docs/?q=1#start) -> [Guide/](docs?q=1#start)",
         repair="Trim trailing slashes from the path. Keep the label and suffix.",
         next_command="mdrepo fix . --select MDR007 --dry-run --format text",
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.MISSING_ROOT,
+        rule_id=RuleId.MISSING_ROOT,
         name="missing-document-root",
         description="With orphans.enabled=true, at least one configured root must be a graph node.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=False,
         example="The only configured root, docs/index.md, has moved.",
         repair="Set orphans.roots to existing Markdown pages included in discovery.",
@@ -129,10 +133,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         blocked_by=_orphan_blocker,
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.ORPHAN,
+        rule_id=RuleId.ORPHAN,
         name="orphan-document",
         description="With orphans.enabled=true, link each page from a reachable document.",
-        default_severity=_models.Severity.ERROR,
+        default_severity=Severity.ERROR,
         fixable=False,
         example="No link leads from README.md to docs/setup.md.",
         repair="Link from a reachable page or add a genuine entry point to roots.",
@@ -140,10 +144,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         blocked_by=_orphan_blocker,
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.EXPIRED_EXCEPTION,
+        rule_id=RuleId.EXPIRED_EXCEPTION,
         name="expired-exception",
         description="Structured exceptions should not remain active past their expiry date.",
-        default_severity=_models.Severity.WARNING,
+        default_severity=Severity.WARNING,
         fixable=False,
         example="An exception expiring on January 1 stops suppressing on January 2.",
         repair="Find the ID. Fix the cause or renew with a current reason.",
@@ -155,10 +159,10 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
     _RuleMetadata(
-        rule_id=_models.RuleId.UNUSED_EXCEPTION,
+        rule_id=RuleId.UNUSED_EXCEPTION,
         name="unused-exception",
         description="Review unused exceptions on a full check with the covered rule selected.",
-        default_severity=_models.Severity.WARNING,
+        default_severity=Severity.WARNING,
         fixable=False,
         example="A standalone page gained a link. Its orphan exception may be stale.",
         repair="Check the whole repo with the covered rule enabled before removal.",
@@ -170,7 +174,7 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
 )
-RULES_BY_ID: Mapping[_models.RuleId, _RuleMetadata] = {
+RULES_BY_ID: Mapping[RuleId, _RuleMetadata] = {
     metadata.rule_id: metadata for metadata in RULE_METADATA
 }
 
@@ -179,9 +183,9 @@ RULES_BY_ID: Mapping[_models.RuleId, _RuleMetadata] = {
 class PolicyLink:
     """One editable policy destination with its local interpretation, when applicable."""
 
-    document: _models.Document
-    occurrence: _models.LinkOccurrence
-    local: _resolution.LocalTargetResolution | None
+    document: Document
+    occurrence: LinkOccurrence
+    local: LocalTargetResolution | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -189,15 +193,15 @@ class RuleContext:
     """Read-only data supplied to every built-in rule."""
 
     root: Path
-    config: _config.ApplicationConfig
+    config: ApplicationConfig
     # The complete parsed repository; use this for repository-wide graph context only.
-    documents: Mapping[Path, _models.Document]
+    documents: Mapping[Path, Document]
     # The files selected by the current check/fix invocation; scope file diagnostics to this set.
-    selected_documents: tuple[_models.Document, ...]
+    selected_documents: tuple[Document, ...]
     # Resolved destinations belonging only to selected documents.
     policy_links: tuple[PolicyLink, ...]
     # Reachability is intentionally computed over the complete document set.
-    graph: _graph.DocumentGraph | None
+    graph: DocumentGraph | None
 
 
 class _Rule(Protocol):
@@ -205,7 +209,7 @@ class _Rule(Protocol):
 
     metadata: _RuleMetadata
 
-    def check(self, context: RuleContext) -> list[_models.Diagnostic]:
+    def check(self, context: RuleContext) -> list[Diagnostic]:
         """Apply the same configuration gates used by the effective rule listing."""
 
         if disabled_reason(config=context.config, rule_id=self.metadata.rule_id):
@@ -213,16 +217,16 @@ class _Rule(Protocol):
         return self._evaluate(context)
 
     @abstractmethod
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]: ...
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]: ...
 
 
 class _NonPosixLocalLinkRule(_Rule):
     """MDR001 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.NON_POSIX_LINK]
+    metadata = RULES_BY_ID[RuleId.NON_POSIX_LINK]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-        diagnostics: list[_models.Diagnostic] = []
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
+        diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
             if link.local is None or not link.local.has_backslashes:
                 continue
@@ -241,10 +245,10 @@ class _NonPosixLocalLinkRule(_Rule):
 class _AbsoluteLocalLinkRule(_Rule):
     """MDR002 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.ABSOLUTE_LINK]
+    metadata = RULES_BY_ID[RuleId.ABSOLUTE_LINK]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-        diagnostics: list[_models.Diagnostic] = []
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
+        diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
             local = link.local
             if local is None or not local.absolute:
@@ -287,9 +291,9 @@ class _AbsoluteLocalLinkRule(_Rule):
 class _RepositoryEscapeRule(_Rule):
     """MDR003 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.REPOSITORY_ESCAPE]
+    metadata = RULES_BY_ID[RuleId.REPOSITORY_ESCAPE]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         return [
             _link_diagnostic(
                 metadata=self.metadata,
@@ -304,10 +308,10 @@ class _RepositoryEscapeRule(_Rule):
 class _MissingLocalTargetRule(_Rule):
     """MDR004 implementation, disabled by default because rumdl already covers this area."""
 
-    metadata = RULES_BY_ID[_models.RuleId.MISSING_TARGET]
+    metadata = RULES_BY_ID[RuleId.MISSING_TARGET]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-        diagnostics: list[_models.Diagnostic] = []
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
+        diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
             local = link.local
             if local is None or local.candidate_path is None or local.outside_root:
@@ -318,7 +322,7 @@ class _MissingLocalTargetRule(_Rule):
                 continue
             if local.exists:
                 continue
-            noun = "image" if link.occurrence.kind is _models.LinkKind.IMAGE else "link"
+            noun = "image" if link.occurrence.kind is LinkKind.IMAGE else "link"
             diagnostics.append(
                 _link_diagnostic(
                     metadata=self.metadata,
@@ -332,10 +336,10 @@ class _MissingLocalTargetRule(_Rule):
 class _LocalTargetCaseRule(_Rule):
     """MDR005 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.TARGET_CASE]
+    metadata = RULES_BY_ID[RuleId.TARGET_CASE]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-        diagnostics: list[_models.Diagnostic] = []
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
+        diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
             local = link.local
             if local is None or not local.case_mismatch or local.canonical_path is None:
@@ -356,14 +360,14 @@ class _LocalTargetCaseRule(_Rule):
 class _NonDurableLocalTargetRule(_Rule):
     """MDR006 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.NON_DURABLE_TARGET]
+    metadata = RULES_BY_ID[RuleId.NON_DURABLE_TARGET]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-        policy = _durability.TargetDurabilityPolicy.from_repository(
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
+        policy = TargetDurabilityPolicy.from_repository(
             root=context.root,
             exclude_patterns=context.config.exclude,
         )
-        diagnostics: list[_models.Diagnostic] = []
+        diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
             local = link.local
             if (
@@ -398,9 +402,9 @@ class _NonDurableLocalTargetRule(_Rule):
 class _DirectoryTrailingSlashRule(_Rule):
     """MDR007 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.DIRECTORY_SLASH]
+    metadata = RULES_BY_ID[RuleId.DIRECTORY_SLASH]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         return [
             _link_diagnostic(
                 metadata=self.metadata,
@@ -417,14 +421,14 @@ class _DirectoryTrailingSlashRule(_Rule):
 class _MissingGraphRootRule(_Rule):
     """MDR100 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.MISSING_ROOT]
+    metadata = RULES_BY_ID[RuleId.MISSING_ROOT]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         if context.graph is None or context.graph.roots:
             return []
         roots = ", ".join(context.config.orphans.roots) or "(none)"
         return [
-            _models.Diagnostic(
+            Diagnostic(
                 rule_id=self.metadata.rule_id,
                 message="orphan checking is enabled, but no configured documentation root exists",
                 severity=self.metadata.default_severity,
@@ -439,13 +443,13 @@ class _MissingGraphRootRule(_Rule):
 class _OrphanDocumentRule(_Rule):
     """MDR101 implementation."""
 
-    metadata = RULES_BY_ID[_models.RuleId.ORPHAN]
+    metadata = RULES_BY_ID[RuleId.ORPHAN]
 
-    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+    def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         if context.graph is None or not context.graph.roots:
             return []
 
-        diagnostics: list[_models.Diagnostic] = []
+        diagnostics: list[Diagnostic] = []
         for document in sorted(
             context.selected_documents,
             key=lambda item: item.relative_path.as_posix(),
@@ -455,7 +459,7 @@ class _OrphanDocumentRule(_Rule):
             if document.path in context.graph.reachable:
                 continue
             diagnostics.append(
-                _models.Diagnostic(
+                Diagnostic(
                     rule_id=self.metadata.rule_id,
                     message="Markdown document is unreachable from every configured graph root",
                     severity=self.metadata.default_severity,
@@ -481,7 +485,7 @@ BUILTIN_RULES: tuple[_Rule, ...] = (
 )
 
 
-def selection_reason(*, config: _config.ApplicationConfig, rule_id: _models.RuleId) -> str | None:
+def selection_reason(*, config: ApplicationConfig, rule_id: RuleId) -> str | None:
     """Explain selection separately because unused exceptions depend on selection alone."""
 
     if rule_id in config.rules.ignore:
@@ -491,7 +495,7 @@ def selection_reason(*, config: _config.ApplicationConfig, rule_id: _models.Rule
     return None
 
 
-def disabled_reason(*, config: _config.ApplicationConfig, rule_id: _models.RuleId) -> str | None:
+def disabled_reason(*, config: ApplicationConfig, rule_id: RuleId) -> str | None:
     """Return the first policy setting blocking a rule, independent of repository contents."""
 
     excluded = selection_reason(config=config, rule_id=rule_id)
@@ -501,15 +505,13 @@ def disabled_reason(*, config: _config.ApplicationConfig, rule_id: _models.RuleI
     return blocker(config) if blocker is not None else None
 
 
-def configured_severity(
-    *, config: _config.ApplicationConfig, rule_id: _models.RuleId
-) -> _models.Severity:
+def configured_severity(*, config: ApplicationConfig, rule_id: RuleId) -> Severity:
     """Apply rule overrides after exception-policy severity and built-in defaults."""
 
     severity = RULES_BY_ID[rule_id].default_severity
-    if rule_id is _models.RuleId.EXPIRED_EXCEPTION:
+    if rule_id is RuleId.EXPIRED_EXCEPTION:
         severity = config.exception_policy.expired_severity
-    elif rule_id is _models.RuleId.UNUSED_EXCEPTION:
+    elif rule_id is RuleId.UNUSED_EXCEPTION:
         severity = config.exception_policy.unused_severity
     return config.rules.severity.get(rule_id, severity)
 
@@ -541,18 +543,18 @@ def _link_diagnostic(
     message: str,
     replacement: str | None = None,
     fix_description: str = "",
-) -> _models.Diagnostic:
-    fix: _models.Fix | None = None
+) -> Diagnostic:
+    fix: Fix | None = None
     span = link.occurrence.span
     if replacement is not None and span is not None and replacement != link.occurrence.raw_target:
-        fix = _models.Fix(
+        fix = Fix(
             path=link.document.path,
             span=span,
             expected=link.occurrence.raw_target,
             replacement=replacement,
             description=fix_description,
         )
-    return _models.Diagnostic(
+    return Diagnostic(
         rule_id=metadata.rule_id,
         message=message,
         severity=metadata.default_severity,

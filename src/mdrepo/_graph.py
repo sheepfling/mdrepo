@@ -8,7 +8,9 @@ from collections.abc import Collection, Iterable, KeysView, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from mdrepo import _config, _models, _resolution
+from mdrepo._config import ApplicationConfig
+from mdrepo._models import Document, LinkKind, LinkOccurrence
+from mdrepo._resolution import canonicalize_case, resolve_graph_document, resolve_local_target
 from mdrepo.gitignore import GitIgnorePolicy
 
 
@@ -51,8 +53,8 @@ def eligible_paths(*, root: Path, paths: Collection[Path]) -> frozenset[Path]:
 def build_document_graph(
     *,
     root: Path,
-    documents: Mapping[Path, _models.Document],
-    config: _config.ApplicationConfig,
+    documents: Mapping[Path, Document],
+    config: ApplicationConfig,
 ) -> DocumentGraph:
     """Build local Markdown-link edges, then walk configured roots."""
 
@@ -61,7 +63,7 @@ def build_document_graph(
     mutable_edges: dict[Path, set[Path]] = {path: set() for path in eligible_documents}
     for document in eligible_documents.values():
         for occurrence in document.links:
-            if occurrence.kind is _models.LinkKind.IMAGE:
+            if occurrence.kind is LinkKind.IMAGE:
                 continue
 
             target_document = _link_document_target(
@@ -99,18 +101,18 @@ def build_document_graph(
 def _link_document_target(
     *,
     root: Path,
-    document: _models.Document,
-    occurrence: _models.LinkOccurrence,
-    documents: Mapping[Path, _models.Document],
-    config: _config.ApplicationConfig,
+    document: Document,
+    occurrence: LinkOccurrence,
+    documents: Mapping[Path, Document],
+    config: ApplicationConfig,
 ) -> Path | None:
-    local = _resolution.resolve_local_target(
+    local = resolve_local_target(
         root=root,
         document=document,
         occurrence=occurrence,
     )
     if local is not None:
-        return _resolution.resolve_graph_document(
+        return resolve_graph_document(
             root=root,
             resolution=local,
             documents=documents,
@@ -123,7 +125,7 @@ def resolve_root(*, root: Path, configured: str) -> Path | None:
     """Resolve the configured spelling before testing graph membership."""
 
     candidate = Path(os.path.abspath(os.path.join(root, configured)))
-    match = _resolution.canonicalize_case(root=root, candidate=candidate)
+    match = canonicalize_case(root=root, candidate=candidate)
     return match.path.resolve() if match.exists and match.path is not None else None
 
 

@@ -19,7 +19,9 @@ from pydantic import (
     model_validator,
 )
 
-from mdrepo import _compat, _models, _overrides
+from mdrepo._compat import Self, tomllib
+from mdrepo._models import OutputFormat, RuleId, Severity
+from mdrepo._overrides import merge_into, parse_override, set_dotted_value
 
 _CONFIG_FILENAMES = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
 _DEFAULT_EXCLUDE_PATTERNS = (
@@ -63,9 +65,9 @@ def rule_tokens(value: str) -> list[str]:
 class _RuleSelectionConfig(_ConfigModel):
     """Rule selection and severity overrides."""
 
-    select: tuple[_models.RuleId, ...] = ()
-    ignore: tuple[_models.RuleId, ...] = ()
-    severity: Mapping[_models.RuleId, _models.Severity] = {}
+    select: tuple[RuleId, ...] = ()
+    ignore: tuple[RuleId, ...] = ()
+    severity: Mapping[RuleId, Severity] = {}
 
     @field_validator("select", "ignore", mode="before")
     @classmethod
@@ -81,7 +83,7 @@ class _RuleSelectionConfig(_ConfigModel):
 
     @field_validator("select", "ignore")
     @classmethod
-    def _unique_ids(cls, values: tuple[_models.RuleId, ...]) -> tuple[_models.RuleId, ...]:
+    def _unique_ids(cls, values: tuple[RuleId, ...]) -> tuple[RuleId, ...]:
         return tuple(dict.fromkeys(values))
 
 
@@ -127,15 +129,15 @@ class _ExceptionPolicyConfig(_ConfigModel):
 
     report_expired: bool = True
     report_unused: bool = True
-    expired_severity: _models.Severity = _models.Severity.WARNING
-    unused_severity: _models.Severity = _models.Severity.WARNING
+    expired_severity: Severity = Severity.WARNING
+    unused_severity: Severity = Severity.WARNING
 
 
 class ExceptionConfig(_ConfigModel):
     """One documented, narrow policy exception."""
 
     id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    rule: _models.RuleId
+    rule: RuleId
     path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = "**"
     target: str | None = None
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8)]
@@ -143,8 +145,8 @@ class ExceptionConfig(_ConfigModel):
 
     @field_validator("rule")
     @classmethod
-    def _require_exceptable_rule(cls, rule: _models.RuleId) -> _models.RuleId:
-        if rule in {_models.RuleId.EXPIRED_EXCEPTION, _models.RuleId.UNUSED_EXCEPTION}:
+    def _require_exceptable_rule(cls, rule: RuleId) -> RuleId:
+        if rule in {RuleId.EXPIRED_EXCEPTION, RuleId.UNUSED_EXCEPTION}:
             raise ValueError("exception-health diagnostics cannot themselves be excepted")
         return rule
 
@@ -164,8 +166,8 @@ class ApplicationConfig(_ConfigModel):
     respect_gitignore: bool = True
     exclude: tuple[str, ...] = ()
     encoding: str = "utf-8"
-    output: _models.OutputFormat = _models.OutputFormat.TEXT
-    fail_on: _models.Severity = _models.Severity.ERROR
+    output: OutputFormat = OutputFormat.TEXT
+    fail_on: Severity = Severity.ERROR
     rules: _RuleSelectionConfig = Field(default_factory=_RuleSelectionConfig)
     links: _LinkConfig = Field(default_factory=_LinkConfig)
     orphans: OrphanConfig = Field(default_factory=OrphanConfig)
@@ -178,7 +180,7 @@ class ApplicationConfig(_ConfigModel):
         return (*_DEFAULT_EXCLUDE_PATTERNS, *values)
 
     @model_validator(mode="after")
-    def _validate_exception_ids(self) -> _compat.Self:
+    def _validate_exception_ids(self) -> Self:
         seen: set[str] = set()
         duplicates: set[str] = set()
         for exception in self.exceptions:
@@ -228,13 +230,13 @@ def load_configuration(
         section = _read_config_section(path)
         if section is None:
             continue
-        _overrides.merge_into(merged, section)
+        merge_into(merged, section)
         loaded_sources.append(path)
 
     try:
         for expression in overrides:
-            override = _overrides.parse_override(expression)
-            _overrides.set_dotted_value(merged, override.key, override.value)
+            override = parse_override(expression)
+            set_dotted_value(merged, override.key, override.value)
     except ValueError as error:
         raise ConfigurationError(str(error)) from error
 
@@ -292,8 +294,8 @@ def _config_paths_at_root(root: Path) -> Iterator[Path]:
 
 def _pyproject_has_section(path: Path) -> bool:
     try:
-        parsed = _compat.tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, _compat.tomllib.TOMLDecodeError):
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
         return False
     tool = parsed.get("tool")
     return isinstance(tool, dict) and isinstance(cast(dict[str, object], tool).get("mdrepo"), dict)
@@ -301,12 +303,12 @@ def _pyproject_has_section(path: Path) -> bool:
 
 def _read_config_section(path: Path) -> dict[str, object] | None:
     try:
-        parsed = _compat.tomllib.loads(path.read_text(encoding="utf-8"))
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
         raise ConfigurationError(f"unable to read configuration {path}: {error}") from error
     except UnicodeError as error:
         raise ConfigurationError(f"configuration is not UTF-8 text: {path}: {error}") from error
-    except _compat.tomllib.TOMLDecodeError as error:
+    except tomllib.TOMLDecodeError as error:
         raise ConfigurationError(f"invalid TOML in {path}: {error}") from error
 
     tool = parsed.get("tool")

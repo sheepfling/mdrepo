@@ -6,10 +6,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from mdrepo import _compat
+from mdrepo._compat import Self, StrEnum
 
 
-class RuleId(_compat.StrEnum):
+class RuleId(StrEnum):
     """Built-in policy identifiers, including exception health checks."""
 
     NON_POSIX_LINK = "MDR001"
@@ -25,14 +25,14 @@ class RuleId(_compat.StrEnum):
     UNUSED_EXCEPTION = "MDR202"
 
     @classmethod
-    def _missing_(cls, value: object) -> _compat.Self | None:
+    def _missing_(cls, value: object) -> Self | None:
         if isinstance(value, str):
             normalized = value.strip().upper()
             return next((member for member in cls if member.value == normalized), None)
         return None
 
 
-class Severity(_compat.StrEnum):
+class Severity(StrEnum):
     """Diagnostic severity."""
 
     INFO = "info"
@@ -40,7 +40,7 @@ class Severity(_compat.StrEnum):
     ERROR = "error"
 
 
-class OutputFormat(_compat.StrEnum):
+class OutputFormat(StrEnum):
     """Supported diagnostic output formats."""
 
     TEXT = "text"
@@ -48,7 +48,7 @@ class OutputFormat(_compat.StrEnum):
     GITHUB = "github"
 
 
-class LinkKind(_compat.StrEnum):
+class LinkKind(StrEnum):
     """Markdown construct that uses a destination."""
 
     LINK = "link"
@@ -56,7 +56,7 @@ class LinkKind(_compat.StrEnum):
     REFERENCE_DEFINITION = "reference-definition"
 
 
-class LinkSourceKind(_compat.StrEnum):
+class LinkSourceKind(StrEnum):
     """How a parsed destination is represented in source Markdown."""
 
     DIRECT = "direct"
@@ -111,12 +111,12 @@ class Diagnostic:
         if self.suppressed_by is not None and self.fix is not None:
             raise ValueError("a suppressed diagnostic cannot carry an automatic fix")
 
-    def with_severity(self, severity: Severity) -> _compat.Self:
+    def with_severity(self, severity: Severity) -> Self:
         """Reuse this finding unless the configured severity changes."""
 
         return self if severity is self.severity else replace(self, severity=severity)
 
-    def suppressed(self, exception_id: str) -> _compat.Self:
+    def suppressed(self, exception_id: str) -> Self:
         """Mark the finding as suppressed and remove any proposed edit."""
 
         if self.suppressed_by == exception_id:

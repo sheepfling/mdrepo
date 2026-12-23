@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 from scripts import ci_matrix
 
 
@@ -23,7 +23,7 @@ def _installed_runtime(*_args: object, **_kwargs: object) -> SimpleNamespace:
 
 def test_supported_versions_cover_metadata_boundaries() -> None:
     with (ci_matrix.ROOT / "pyproject.toml").open("rb") as stream:
-        config = _compat.tomllib.load(stream)
+        config = tomllib.load(stream)
     minimum = ci_matrix.SUPPORTED_VERSIONS[0]
     assert minimum == "3.10"
     assert config["project"]["requires-python"] == f">={minimum}"

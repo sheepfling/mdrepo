@@ -2,20 +2,21 @@
 
 import ast
 import inspect
-import pkgutil
 from pathlib import Path
+from pkgutil import iter_modules
 from typing import cast, get_args, get_origin, get_type_hints
 
 import gitignore_walk
 
 import mdrepo
-from mdrepo import _models, gitignore
+from mdrepo import gitignore
+from mdrepo._models import OutputFormat, Severity
 
 _PACKAGE = Path(mdrepo.__file__).parent
 
 
 def test_only_gitignore_is_a_public_submodule() -> None:
-    modules = pkgutil.iter_modules(mdrepo.__path__)
+    modules = iter_modules(mdrepo.__path__)
     assert {item.name for item in modules if not item.name.startswith("_")} == {"gitignore"}
     assert mdrepo.__all__ == ["__version__"]
     assert mdrepo.__version__
@@ -122,9 +123,9 @@ def test_dependency_imports_respect_private_module_boundaries() -> None:
 
 
 def test_string_enum_values_format_as_strings() -> None:
-    assert _models.Severity.ERROR == "error"
-    assert str(_models.Severity.ERROR) == "error"
-    assert f"{_models.OutputFormat.JSON}" == "json"
+    assert Severity.ERROR == "error"
+    assert str(Severity.ERROR) == "error"
+    assert f"{OutputFormat.JSON}" == "json"
 
 
 def test_internal_records_use_named_fields() -> None:

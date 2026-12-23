@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_LINKS_TABLE, TOOL_TABLE
 from tests.support import RepositoryBuilder
 
@@ -75,7 +75,7 @@ def test_init_creates_rumdl_friendly_configuration(
     assert "enabled = true" in output and "roots" in output
     assert "rumdl can own ordinary link validation" in output
 
-    config = _compat.tomllib.loads(repository.read_text("mdrepo.toml"))
+    config = tomllib.loads(repository.read_text("mdrepo.toml"))
     assert config["links"]["check-missing-targets"] is False
     assert config["orphans"]["enabled"] is False
     assert "roots" not in config["orphans"]
@@ -114,7 +114,7 @@ def test_init_can_enable_orphan_and_standalone_link_checks(
         == 0
     )
 
-    config = _compat.tomllib.loads(repository.read_text("mdrepo.toml"))
+    config = tomllib.loads(repository.read_text("mdrepo.toml"))
     assert config["links"]["check-missing-targets"] is True
     assert config["orphans"] == {"enabled": True, "roots": ["README.md", "docs/index.md"]}
 

@@ -4,12 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _config, _markdown, _models, _resolution
+from mdrepo._config import OrphanConfig
+from mdrepo._markdown import MarkdownParser
+from mdrepo._models import Document, LinkKind, LinkOccurrence, LinkSourceKind
+from mdrepo._resolution import canonicalize_case, resolve_graph_document, resolve_local_target
 
 
-def _document(root: Path, relative: str = "README.md") -> _models.Document:
+def _document(root: Path, relative: str = "README.md") -> Document:
     path = root / relative
-    return _models.Document(
+    return Document(
         path=path,
         relative_path=Path(relative),
         text="",
@@ -18,12 +21,12 @@ def _document(root: Path, relative: str = "README.md") -> _models.Document:
     )
 
 
-def _occurrence(target: str) -> _models.LinkOccurrence:
-    return _models.LinkOccurrence(
+def _occurrence(target: str) -> LinkOccurrence:
+    return LinkOccurrence(
         target=target,
         raw_target=target,
-        kind=_models.LinkKind.LINK,
-        source_kind=_models.LinkSourceKind.DIRECT,
+        kind=LinkKind.LINK,
+        source_kind=LinkSourceKind.DIRECT,
         line=1,
         column=1,
         span=None,
@@ -46,7 +49,7 @@ def test_local_target_classifies_machine_and_root_absolute_forms(
     target: str,
     attribute: str,
 ) -> None:
-    resolution = _resolution.resolve_local_target(
+    resolution = resolve_local_target(
         root=tmp_path,
         document=_document(tmp_path),
         occurrence=_occurrence(target),
@@ -64,7 +67,7 @@ def test_local_target_classifies_machine_and_root_absolute_forms(
 @pytest.mark.parametrize("target", ("", "#section", "?query", "https://example.com/docs"))
 def test_non_local_or_fragment_targets_are_not_resolved(tmp_path: Path, target: str) -> None:
     assert (
-        _resolution.resolve_local_target(
+        resolve_local_target(
             root=tmp_path,
             document=_document(tmp_path),
             occurrence=_occurrence(target),
@@ -78,7 +81,7 @@ def test_local_target_resolves_case_and_repository_escape(tmp_path: Path) -> Non
     (tmp_path / "docs" / "Guide.md").write_text("# Guide\n", encoding="utf-8")
     document = _document(tmp_path, "docs/README.md")
 
-    mismatch = _resolution.resolve_local_target(
+    mismatch = resolve_local_target(
         root=tmp_path,
         document=document,
         occurrence=_occurrence("guide.md"),
@@ -88,7 +91,7 @@ def test_local_target_resolves_case_and_repository_escape(tmp_path: Path) -> Non
     assert mismatch.case_mismatch is True
     assert mismatch.canonical_path == tmp_path / "docs" / "Guide.md"
 
-    escaped = _resolution.resolve_local_target(
+    escaped = resolve_local_target(
         root=tmp_path,
         document=document,
         occurrence=_occurrence("../../outside.md"),
@@ -104,7 +107,7 @@ def test_case_canonicalization_distinguishes_exact_missing_and_outside_paths(
     (tmp_path / "Docs").mkdir()
     (tmp_path / "Docs" / "Guide.md").write_text("# Guide\n", encoding="utf-8")
 
-    canonical = _resolution.canonicalize_case(
+    canonical = canonicalize_case(
         root=tmp_path,
         candidate=tmp_path / "docs" / "guide.md",
     )
@@ -112,7 +115,7 @@ def test_case_canonicalization_distinguishes_exact_missing_and_outside_paths(
     assert canonical.exists is True
     assert canonical.mismatch is True
 
-    missing = _resolution.canonicalize_case(
+    missing = canonicalize_case(
         root=tmp_path,
         candidate=tmp_path / "missing.md",
     )
@@ -120,7 +123,7 @@ def test_case_canonicalization_distinguishes_exact_missing_and_outside_paths(
     assert missing.exists is False
     assert missing.mismatch is False
 
-    outside = _resolution.canonicalize_case(
+    outside = canonicalize_case(
         root=tmp_path,
         candidate=tmp_path.parent / "outside.md",
     )
@@ -130,7 +133,7 @@ def test_case_canonicalization_distinguishes_exact_missing_and_outside_paths(
 
 
 def test_target_rendering_quotes_paths_and_preserves_query_fragments(tmp_path: Path) -> None:
-    resolution = _resolution.resolve_local_target(
+    resolution = resolve_local_target(
         root=tmp_path,
         document=_document(tmp_path, "docs/README.md"),
         occurrence=_occurrence("guide with space.md?raw=1#setup"),
@@ -145,8 +148,8 @@ def test_extensionless_graph_resolution_uses_configured_markdown_extensions(tmp_
     guide.write_text("# Guide\n", encoding="utf-8")
     source = tmp_path / "README.md"
     source.write_text("[Guide](docs/guide)\n", encoding="utf-8")
-    document = _markdown.MarkdownParser().parse(path=source, root=tmp_path, text=source.read_text())
-    resolution = _resolution.resolve_local_target(
+    document = MarkdownParser().parse(path=source, root=tmp_path, text=source.read_text())
+    resolution = resolve_local_target(
         root=tmp_path,
         document=document,
         occurrence=document.links[0],
@@ -155,11 +158,11 @@ def test_extensionless_graph_resolution_uses_configured_markdown_extensions(tmp_
     documents = {guide.resolve(): _document(tmp_path, "docs/guide.markdown")}
 
     assert (
-        _resolution.resolve_graph_document(
+        resolve_graph_document(
             root=tmp_path,
             resolution=resolution,
             documents=documents,
-            config=_config.OrphanConfig(markdown_extensions=(".md", ".markdown")),
+            config=OrphanConfig(markdown_extensions=(".md", ".markdown")),
         )
         == guide.resolve()
     )

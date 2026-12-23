@@ -8,7 +8,7 @@ from pathlib import Path
 
 from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
-from mdrepo import _compat
+from mdrepo._compat import Self
 from mdrepo.gitignore import GitIgnorePolicy
 
 
@@ -40,7 +40,7 @@ class TargetDurabilityPolicy:
         *,
         root: Path,
         exclude_patterns: Iterable[str],
-    ) -> _compat.Self:
+    ) -> Self:
         """Load mdrepo exclusions for one repository."""
 
         return cls(

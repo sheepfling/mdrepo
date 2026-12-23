@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import difflib
 import os
-import stat
-import tempfile
 from collections.abc import Collection, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
+from difflib import unified_diff
 from pathlib import Path
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
 
-from mdrepo import _models
+from mdrepo._models import Diagnostic, Fix
 
 
 class FixError(RuntimeError):
@@ -33,10 +33,10 @@ class _EditLocation:
     end: int
 
 
-def collect_fixes(diagnostics: Iterable[_models.Diagnostic]) -> list[_models.Fix]:
+def collect_fixes(diagnostics: Iterable[Diagnostic]) -> list[Fix]:
     """Collect and de-duplicate safe edits attached to visible diagnostics."""
 
-    unique: dict[_EditLocation, _models.Fix] = {}
+    unique: dict[_EditLocation, Fix] = {}
     for diagnostic in diagnostics:
         fix = diagnostic.fix
         if fix is None:
@@ -66,14 +66,14 @@ def collect_fixes(diagnostics: Iterable[_models.Diagnostic]) -> list[_models.Fix
 
 def apply_fixes(
     *,
-    fixes: Collection[_models.Fix],
+    fixes: Collection[Fix],
     root: Path,
     encoding: str,
     dry_run: bool,
 ) -> _FixResult:
     """Apply safe edits atomically per file or return unified diffs without writing."""
 
-    grouped: dict[Path, list[_models.Fix]] = {}
+    grouped: dict[Path, list[Fix]] = {}
     for fix in fixes:
         grouped.setdefault(fix.path, []).append(fix)
 
@@ -99,7 +99,7 @@ def apply_fixes(
             continue
         relative = path.relative_to(root).as_posix()
         diffs[path] = "".join(
-            difflib.unified_diff(
+            unified_diff(
                 original.splitlines(keepends=True),
                 updated.splitlines(keepends=True),
                 fromfile=f"a/{relative}",
@@ -112,8 +112,8 @@ def apply_fixes(
     return _FixResult(applied_count=len(fixes), diffs=diffs)
 
 
-def _validate_non_overlapping(fixes: Iterable[_models.Fix]) -> None:
-    previous_by_path: dict[Path, _models.Fix] = {}
+def _validate_non_overlapping(fixes: Iterable[Fix]) -> None:
+    previous_by_path: dict[Path, Fix] = {}
     for fix in fixes:
         previous = previous_by_path.get(fix.path)
         if previous is not None and fix.span.start < previous.span.end:
@@ -127,8 +127,8 @@ def _validate_non_overlapping(fixes: Iterable[_models.Fix]) -> None:
 def _atomic_write(*, path: Path, text: str, encoding: str) -> None:
     temporary_path: Path | None = None
     try:
-        mode = stat.S_IMODE(path.stat().st_mode)
-        with tempfile.NamedTemporaryFile(
+        mode = S_IMODE(path.stat().st_mode)
+        with NamedTemporaryFile(
             mode="wb",
             dir=path.parent,
             prefix=f".{path.name}.",

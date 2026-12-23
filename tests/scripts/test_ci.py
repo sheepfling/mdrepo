@@ -1,8 +1,8 @@
 """Contracts for the local CI runner and packaging validation script."""
 
-import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import cast
 
 import pytest
@@ -33,7 +33,7 @@ def test_ci_command_sets_keep_read_only_and_fix_modes_distinct() -> None:
 def test_ci_runner_maps_unstartable_commands_to_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def raise_os_error(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    def raise_os_error(*_args: object, **_kwargs: object) -> CompletedProcess[str]:
         raise OSError("missing executable")
 
     monkeypatch.setattr(ci.subprocess, "run", raise_os_error)
@@ -73,7 +73,7 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
     def fake_run(
         command: list[str],
         **kwargs: object,
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> CompletedProcess[str]:
         commands.append(command)
         if "build" in command:
             output = Path(command[command.index("--outdir") + 1])
@@ -82,12 +82,12 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
         if command[1] == "-I":
             assert kwargs["cwd"] != check_build.ROOT
         if command[1] == "-I" and command[-1].endswith("wheel_consumer.py") and "-m" not in command:
-            return subprocess.CompletedProcess(command, consumer_exit)
+            return CompletedProcess(command, consumer_exit)
         environment = kwargs.get("env")
         if environment is not None:
             assert isinstance(environment, dict)
             environments.append(cast(dict[str, str], environment))
-        return subprocess.CompletedProcess(command, 0)
+        return CompletedProcess(command, 0)
 
     monkeypatch.setattr(check_build.subprocess, "run", fake_run)
 

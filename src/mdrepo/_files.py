@@ -7,7 +7,7 @@ from pathlib import Path
 
 from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
-from mdrepo import _config
+from mdrepo._config import ApplicationConfig
 from mdrepo.gitignore import GitIgnoreError, GitIgnorePolicy, GitIgnoreWalker
 
 
@@ -23,7 +23,7 @@ def _pattern_reason(relative: str, *, include: GitIgnoreSpec, exclude: GitIgnore
     return None
 
 
-def exclusion_reason(*, path: Path, root: Path, config: _config.ApplicationConfig) -> str:
+def exclusion_reason(*, path: Path, root: Path, config: ApplicationConfig) -> str:
     """Explain an existing file absent from discovery or the document graph."""
 
     pattern_reason = _pattern_reason(
@@ -44,7 +44,7 @@ def exclusion_reason(*, path: Path, root: Path, config: _config.ApplicationConfi
     return pattern_reason or "outside the discovered document set"
 
 
-def collect_project_markdown(*, root: Path, config: _config.ApplicationConfig) -> tuple[Path, ...]:
+def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[Path, ...]:
     """Collect all configured Markdown files beneath the project root."""
 
     include_spec = parse_gitignore(config.include, source="mdrepo include policy")
@@ -88,7 +88,7 @@ def resolve_input(*, root: Path, raw_path: str) -> Path:
 def select_requested_markdown(
     *,
     root: Path,
-    config: _config.ApplicationConfig,
+    config: ApplicationConfig,
     requested_paths: Collection[str],
     project_paths: Sequence[Path],
 ) -> tuple[Path, ...]:

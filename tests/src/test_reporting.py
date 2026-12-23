@@ -3,24 +3,25 @@
 from io import StringIO
 from pathlib import Path
 
-from mdrepo import _models, _reporting
+from mdrepo._models import Diagnostic, OutputFormat, RuleId, Severity
+from mdrepo._reporting import write_diagnostics
 
 
 def test_text_output_escapes_control_characters() -> None:
     stream = StringIO()
-    _reporting.write_diagnostics(
+    write_diagnostics(
         diagnostics=(
-            _models.Diagnostic(
-                rule_id=_models.RuleId.NON_POSIX_LINK,
+            Diagnostic(
+                rule_id=RuleId.NON_POSIX_LINK,
                 message="bad\nmessage",
-                severity=_models.Severity.ERROR,
+                severity=Severity.ERROR,
                 path=Path("docs/line\nbreak.md"),
                 line=1,
                 column=1,
                 hint="use\tportable paths",
             ),
         ),
-        output_format=_models.OutputFormat.TEXT,
+        output_format=OutputFormat.TEXT,
         stream=stream,
     )
 
@@ -34,22 +35,22 @@ def test_text_output_escapes_control_characters() -> None:
 
 
 def test_only_changed_diagnostics_are_reconstructed() -> None:
-    class Finding(_models.Diagnostic):
+    class Finding(Diagnostic):
         pass
 
     finding = Finding(
-        rule_id=_models.RuleId.MISSING_TARGET,
-        severity=_models.Severity.ERROR,
+        rule_id=RuleId.MISSING_TARGET,
+        severity=Severity.ERROR,
         message="missing file",
         path=Path("docs/index.md"),
     )
     assert finding.with_severity(finding.severity) is finding
 
-    warning: Finding = finding.with_severity(_models.Severity.WARNING)
+    warning: Finding = finding.with_severity(Severity.WARNING)
     assert type(warning) is Finding
-    assert warning.severity is _models.Severity.WARNING
+    assert warning.severity is Severity.WARNING
     assert warning.path is finding.path
-    assert finding.severity is _models.Severity.ERROR
+    assert finding.severity is Severity.ERROR
 
     suppressed: Finding = warning.suppressed("known")
     assert type(suppressed) is Finding

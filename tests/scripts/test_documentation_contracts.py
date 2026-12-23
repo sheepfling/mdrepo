@@ -8,7 +8,9 @@ from typing import cast
 
 from pydantic import ValidationError
 
-from mdrepo import _compat, _config, _rules
+from mdrepo._compat import tomllib
+from mdrepo._config import ApplicationConfig
+from mdrepo._rules import RULE_METADATA
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTATION_FILES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))
@@ -29,7 +31,7 @@ def test_documented_release_pins_are_consistent() -> None:
 
 
 def test_documented_defaults_match_configuration_models() -> None:
-    application = _config.ApplicationConfig()
+    application = ApplicationConfig()
     documentation = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
 
     respect_gitignore = str(application.respect_gitignore).lower()
@@ -46,7 +48,7 @@ def test_documented_defaults_match_configuration_models() -> None:
 
     match = re.search(r"```toml\n(?P<body>exclude = \[.*?\])\n```", documentation, re.DOTALL)
     assert match
-    documented_exclude = _compat.tomllib.loads(match.group("body"))["exclude"]
+    documented_exclude = tomllib.loads(match.group("body"))["exclude"]
     assert documented_exclude == list(application.exclude)
 
 
@@ -58,13 +60,13 @@ def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
             body = match.group("body")
             if EXAMPLE_MARKER not in body:
                 continue
-            parsed = _compat.tomllib.loads(body)
+            parsed = tomllib.loads(body)
             tool_table = parsed.get("tool")
             assert isinstance(tool_table, dict), path
             mdrepo_table = cast(dict[str, object], tool_table).get("mdrepo")
             assert isinstance(mdrepo_table, dict), path
             try:
-                _config.ApplicationConfig.model_validate(mdrepo_table)
+                ApplicationConfig.model_validate(mdrepo_table)
             except ValidationError as error:
                 raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
             found = True
@@ -75,8 +77,8 @@ def test_rule_reference_matches_catalog_and_readme() -> None:
     reference = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     sections = re.split(r"^## (MDR\d{3})$", reference, flags=re.MULTILINE)
-    assert sections[1::2] == [rule.rule_id for rule in _rules.RULE_METADATA]
-    for rule, section in zip(_rules.RULE_METADATA, sections[2::2], strict=True):
+    assert sections[1::2] == [rule.rule_id for rule in RULE_METADATA]
+    for rule, section in zip(RULE_METADATA, sections[2::2], strict=True):
         heading = section.strip().splitlines()[0]
         assert rule.default_severity.value.capitalize() in heading
         assert ("Manual repair" in heading) == (not rule.fixable)

@@ -12,18 +12,22 @@ from itertools import chain
 from pathlib import Path
 from typing import Literal, TypeAlias, TypedDict, get_args
 
-from mdrepo import (
-    __version__,
-    _config,
-    _engine,
-    _files,
-    _fixes,
-    _graph,
-    _inspection,
-    _models,
-    _reporting,
-    _rules,
+from mdrepo import __version__
+from mdrepo._config import (
+    ApplicationConfig,
+    ConfigurationError,
+    LoadedConfig,
+    load_configuration,
+    rule_tokens,
 )
+from mdrepo._engine import EngineError, RunResult, run_repository
+from mdrepo._files import FileDiscoveryError, exclusion_reason, resolve_input
+from mdrepo._fixes import FixError, apply_fixes, collect_fixes
+from mdrepo._graph import DocumentGraph
+from mdrepo._inspection import write_doctor, write_route
+from mdrepo._models import OutputFormat, RuleId, Severity
+from mdrepo._reporting import TextWriter, escape_text, should_fail, write_diagnostics
+from mdrepo._rules import RULE_METADATA, configured_severity, disabled_reason
 from mdrepo.gitignore import GitIgnoreError
 
 _GraphFormat: TypeAlias = Literal["text", "json", "dot"]
@@ -70,14 +74,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _init(namespace=namespace, stdout=sys.stdout)
         loaded = _load_for_namespace(namespace)
         return _dispatch(namespace=namespace, loaded=loaded, stdout=sys.stdout, stderr=sys.stderr)
-    except _files.FileDiscoveryError as error:
-        print(f"mdrepo: error: {_reporting.escape_text(str(error))}", file=sys.stderr)
+    except FileDiscoveryError as error:
+        print(f"mdrepo: error: {escape_text(str(error))}", file=sys.stderr)
         return 2
     except (
         _CliError,
-        _config.ConfigurationError,
-        _engine.EngineError,
-        _fixes.FixError,
+        ConfigurationError,
+        EngineError,
+        FixError,
         GitIgnoreError,
     ) as error:
         print(f"mdrepo: error: {error}", file=sys.stderr)
@@ -105,25 +109,25 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument(
         "--format",
-        choices=[item.value for item in _models.OutputFormat],
+        choices=[item.value for item in OutputFormat],
         help="Diagnostic output format.",
     )
     common.add_argument(
         "--fail-on",
-        choices=[item.value for item in _models.Severity],
+        choices=[item.value for item in Severity],
         help="Lowest diagnostic severity that produces exit status 1.",
     )
     common.add_argument(
         "--select",
         action="extend",
-        type=_config.rule_tokens,
+        type=rule_tokens,
         metavar="RULES",
         help="Select rule IDs (comma-separated or repeated). Optional checks still need settings.",
     )
     common.add_argument(
         "--ignore",
         action="extend",
-        type=_config.rule_tokens,
+        type=rule_tokens,
         metavar="RULES",
         help="Ignore comma-separated rule IDs. Repeat to extend the ignore set.",
     )
@@ -260,7 +264,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load_for_namespace(namespace: _Arguments) -> _config.LoadedConfig:
+def _load_for_namespace(namespace: _Arguments) -> LoadedConfig:
     cwd = _prepare_inputs(namespace)
     overrides = list(namespace.set or ())
     if namespace.format is not None:
@@ -272,7 +276,7 @@ def _load_for_namespace(namespace: _Arguments) -> _config.LoadedConfig:
     if namespace.ignore:
         overrides.append(f"rules.ignore={json.dumps(namespace.ignore)}")
 
-    return _config.load_configuration(
+    return load_configuration(
         cwd=cwd,
         root_override=namespace.root,
         config_paths=namespace.config or (),
@@ -280,14 +284,14 @@ def _load_for_namespace(namespace: _Arguments) -> _config.LoadedConfig:
     )
 
 
-def _init(*, namespace: _Arguments, stdout: _reporting.TextWriter) -> int:
+def _init(*, namespace: _Arguments, stdout: TextWriter) -> int:
     roots = namespace.orphan_root or ()
     if any(not root.strip() for root in roots):
         raise _CliError("orphan roots must not be blank")
     if len(set(roots)) != len(roots):
         raise _CliError("orphan roots must be unique")
 
-    loaded = _config.load_configuration(
+    loaded = load_configuration(
         cwd=Path.cwd(),
         root_override=namespace.root,
         config_paths=[],
@@ -383,13 +387,13 @@ def _prepare_inputs(namespace: _Arguments) -> Path:
 def _dispatch(
     *,
     namespace: _Arguments,
-    loaded: _config.LoadedConfig,
-    stdout: _reporting.TextWriter,
-    stderr: _reporting.TextWriter,
+    loaded: LoadedConfig,
+    stdout: TextWriter,
+    stderr: TextWriter,
 ) -> int:
     command = namespace.command
     if command == "doctor":
-        _inspection.write_doctor(loaded=loaded, requested=namespace.scope, stream=stdout)
+        write_doctor(loaded=loaded, requested=namespace.scope, stream=stdout)
         return 0
     if command == "check":
         return _check(namespace=namespace, loaded=loaded, stdout=stdout, stderr=stderr)
@@ -407,18 +411,18 @@ def _dispatch(
 def _check(
     *,
     namespace: _Arguments,
-    loaded: _config.LoadedConfig,
-    stdout: _reporting.TextWriter,
-    stderr: _reporting.TextWriter,
+    loaded: LoadedConfig,
+    stdout: TextWriter,
+    stderr: TextWriter,
 ) -> int:
-    result = _engine.run_repository(
+    result = run_repository(
         loaded_config=loaded,
         requested_paths=namespace.paths,
     )
     rendered = result.diagnostics
     if namespace.show_suppressed:
         rendered = chain(rendered, result.suppressed)
-    _reporting.write_diagnostics(
+    write_diagnostics(
         diagnostics=rendered,
         output_format=loaded.model.output,
         stream=stdout,
@@ -426,29 +430,25 @@ def _check(
     _write_check_notes(config=loaded.model, result=result, stream=stderr)
     if namespace.summary:
         _write_summary(result=result, stream=stderr)
-    return int(
-        _reporting.should_fail(diagnostics=result.diagnostics, threshold=loaded.model.fail_on)
-    )
+    return int(should_fail(diagnostics=result.diagnostics, threshold=loaded.model.fail_on))
 
 
 def _fix(
     *,
     namespace: _Arguments,
-    loaded: _config.LoadedConfig,
-    stdout: _reporting.TextWriter,
-    stderr: _reporting.TextWriter,
+    loaded: LoadedConfig,
+    stdout: TextWriter,
+    stderr: TextWriter,
 ) -> int:
-    if (
-        namespace.dry_run or namespace.diff
-    ) and loaded.model.output is not _models.OutputFormat.TEXT:
+    if (namespace.dry_run or namespace.diff) and loaded.model.output is not OutputFormat.TEXT:
         raise _CliError("fix diffs require --format text")
 
-    initial = _engine.run_repository(
+    initial = run_repository(
         loaded_config=loaded,
         requested_paths=namespace.paths,
     )
-    fixes = _fixes.collect_fixes(initial.diagnostics)
-    fix_result = _fixes.apply_fixes(
+    fixes = collect_fixes(initial.diagnostics)
+    fix_result = apply_fixes(
         fixes=fixes,
         root=loaded.root,
         encoding=loaded.model.encoding,
@@ -470,14 +470,14 @@ def _fix(
             stream=stderr,
         )
     else:
-        remaining = _engine.run_repository(
+        remaining = run_repository(
             loaded_config=loaded,
             requested_paths=namespace.paths,
         )
         rendered = remaining.diagnostics
         if namespace.show_suppressed:
             rendered = chain(rendered, remaining.suppressed)
-        _reporting.write_diagnostics(
+        write_diagnostics(
             diagnostics=rendered,
             output_format=loaded.model.output,
             stream=stdout,
@@ -494,7 +494,7 @@ def _fix(
     if namespace.dry_run and fix_result.applied_count:
         return 1
     threshold = loaded.model.fail_on
-    failed = _reporting.should_fail(diagnostics=remaining.diagnostics, threshold=threshold)
+    failed = should_fail(diagnostics=remaining.diagnostics, threshold=threshold)
     if namespace.dry_run and failed:
         stderr.write(f"mdrepo: exit 1 because a finding meets --fail-on {threshold.value}\n")
     return int(failed)
@@ -503,8 +503,8 @@ def _fix(
 def _show_graph(
     *,
     namespace: _Arguments,
-    loaded: _config.LoadedConfig,
-    stdout: _reporting.TextWriter,
+    loaded: LoadedConfig,
+    stdout: TextWriter,
 ) -> int:
     if namespace.paths:
         raise _CliError("graph is repository-wide and does not accept path filters")
@@ -512,10 +512,10 @@ def _show_graph(
     if namespace.explain is not None:
         if namespace.graph_format == "dot":
             raise _CliError("graph --explain requires --graph-format text or json")
-        target = _files.resolve_input(root=loaded.root, raw_path=namespace.explain)
+        target = resolve_input(root=loaded.root, raw_path=namespace.explain)
         if not target.is_file():
             raise _CliError("graph --explain requires a document file")
-    result = _engine.run_repository(
+    result = run_repository(
         loaded_config=loaded,
         requested_paths=[],
         force_graph=True,
@@ -524,9 +524,9 @@ def _show_graph(
         raise _CliError("unable to construct the document graph")
     if target is not None:
         if target not in result.graph.eligible:
-            reason = _files.exclusion_reason(path=target, root=loaded.root, config=loaded.model)
-            raise _CliError(f"document is outside the graph: {_reporting.escape_text(reason)}")
-        _inspection.write_route(
+            reason = exclusion_reason(path=target, root=loaded.root, config=loaded.model)
+            raise _CliError(f"document is outside the graph: {escape_text(reason)}")
+        write_route(
             graph=result.graph,
             root=result.root,
             target=target,
@@ -543,13 +543,11 @@ def _show_graph(
     return 0
 
 
-def _show_rules(
-    *, namespace: _Arguments, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter
-) -> int:
+def _show_rules(*, namespace: _Arguments, loaded: LoadedConfig, stdout: TextWriter) -> int:
     rule_id = None
     if namespace.rule_id is not None:
         try:
-            rule_id = _models.RuleId(namespace.rule_id)
+            rule_id = RuleId(namespace.rule_id)
         except ValueError as error:
             raise _CliError(
                 f"unknown rule ID {namespace.rule_id!r}. Run mdrepo rules to list valid IDs."
@@ -564,10 +562,10 @@ def _show_rules(
         selected = (*selected, rule_id)
     catalog = [
         rule
-        for rule in _rules.RULE_METADATA
+        for rule in RULE_METADATA
         if (not selected or rule.rule_id in selected) and rule.rule_id not in ignored
     ]
-    if loaded.model.output is _models.OutputFormat.JSON:
+    if loaded.model.output is OutputFormat.JSON:
         json.dump(
             [
                 {
@@ -606,24 +604,24 @@ def _show_rules(
 
 
 class _EffectiveRuleRecord(TypedDict):
-    rule_id: _models.RuleId
+    rule_id: RuleId
     name: str
     enabled: bool
-    severity: _models.Severity
+    severity: Severity
     disabled_reason: str | None
 
 
 def _show_effective_rules(
-    *, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter, rule_id: _models.RuleId | None
+    *, loaded: LoadedConfig, stdout: TextWriter, rule_id: RuleId | None
 ) -> int:
     config = loaded.model
     records: list[_EffectiveRuleRecord] = []
-    for rule in _rules.RULE_METADATA:
+    for rule in RULE_METADATA:
         if rule_id is not None and rule.rule_id != rule_id:
             continue
-        reason = _rules.disabled_reason(config=config, rule_id=rule.rule_id)
-        severity = _rules.configured_severity(config=config, rule_id=rule.rule_id)
-        if config.output is _models.OutputFormat.JSON:
+        reason = disabled_reason(config=config, rule_id=rule.rule_id)
+        severity = configured_severity(config=config, rule_id=rule.rule_id)
+        if config.output is OutputFormat.JSON:
             records.append(
                 {
                     "rule_id": rule.rule_id,
@@ -637,13 +635,13 @@ def _show_effective_rules(
             state = "disabled" if reason else "enabled"
             detail = f"  ({reason})" if reason else ""
             stdout.write(f"{rule.rule_id}  {state:<8}  {severity:<7}  {rule.name}{detail}\n")
-    if config.output is _models.OutputFormat.JSON:
+    if config.output is OutputFormat.JSON:
         json.dump(records, stdout, indent=2, sort_keys=True)
         stdout.write("\n")
     return 0
 
 
-def _show_config(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter) -> int:
+def _show_config(*, loaded: LoadedConfig, stdout: TextWriter) -> int:
     payload = {
         "config": loaded.model.model_dump(by_alias=True, mode="json"),
         "root": str(loaded.root),
@@ -656,10 +654,10 @@ def _show_config(*, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter)
 
 def _write_graph(
     *,
-    graph: _graph.DocumentGraph,
+    graph: DocumentGraph,
     root: Path,
     graph_format: _GraphFormat,
-    stream: _reporting.TextWriter,
+    stream: TextWriter,
 ) -> None:
     relative_edges = {
         source.relative_to(root).as_posix(): sorted(
@@ -705,16 +703,14 @@ def _write_graph(
         stream.write("Reachability unknown. No eligible root. Run mdrepo doctor\n")
 
 
-def _write_check_notes(
-    *, config: _config.ApplicationConfig, result: _engine.RunResult, stream: _reporting.TextWriter
-) -> None:
+def _write_check_notes(*, config: ApplicationConfig, result: RunResult, stream: TextWriter) -> None:
     """Explain skipped checks without manufacturing policy findings."""
 
     if not result.selected_documents:
         stream.write("mdrepo: no documents selected. Inspect the scope with mdrepo doctor\n")
 
     for rule_id in config.rules.select:
-        reason = _rules.disabled_reason(config=config, rule_id=rule_id)
+        reason = disabled_reason(config=config, rule_id=rule_id)
         if reason:
             stream.write(
                 f"mdrepo: skipped {rule_id} ({reason}). Run mdrepo rules {rule_id} --format text\n"
@@ -723,8 +719,8 @@ def _write_check_notes(
     if (
         result.graph is not None
         and not result.graph.roots
-        and _rules.disabled_reason(config=config, rule_id=_models.RuleId.ORPHAN) is None
-        and not any(item.rule_id is _models.RuleId.MISSING_ROOT for item in result.diagnostics)
+        and disabled_reason(config=config, rule_id=RuleId.ORPHAN) is None
+        and not any(item.rule_id is RuleId.MISSING_ROOT for item in result.diagnostics)
     ):
         stream.write(
             "mdrepo: skipped MDR101 because no eligible root exists. "
@@ -736,9 +732,7 @@ def _count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
-def _write_preview(
-    *, result: _engine.RunResult, edits: int, files: int, stream: _reporting.TextWriter
-) -> None:
+def _write_preview(*, result: RunResult, edits: int, files: int, stream: TextWriter) -> None:
     """Keep stdout usable as a patch, even when no edit can resolve a finding."""
 
     manual = [item for item in result.diagnostics if item.fix is None]
@@ -750,18 +744,14 @@ def _write_preview(
         f"{edit_count}, {_count(len(manual), 'finding')} for manual review\n"
     )
     if manual:
-        _reporting.write_diagnostics(
-            diagnostics=manual, output_format=_models.OutputFormat.TEXT, stream=stream
-        )
+        write_diagnostics(diagnostics=manual, output_format=OutputFormat.TEXT, stream=stream)
         stream.write(f"For a repair example, run mdrepo rules {manual[0].rule_id} --format text\n")
 
 
-def _write_summary(*, result: _engine.RunResult, stream: _reporting.TextWriter) -> None:
-    errors = sum(diagnostic.severity is _models.Severity.ERROR for diagnostic in result.diagnostics)
-    warnings = sum(
-        diagnostic.severity is _models.Severity.WARNING for diagnostic in result.diagnostics
-    )
-    infos = sum(diagnostic.severity is _models.Severity.INFO for diagnostic in result.diagnostics)
+def _write_summary(*, result: RunResult, stream: TextWriter) -> None:
+    errors = sum(diagnostic.severity is Severity.ERROR for diagnostic in result.diagnostics)
+    warnings = sum(diagnostic.severity is Severity.WARNING for diagnostic in result.diagnostics)
+    infos = sum(diagnostic.severity is Severity.INFO for diagnostic in result.diagnostics)
     scope = f"{len(result.selected_documents)} of {_count(len(result.documents), 'document')}"
     stream.write(
         f"mdrepo: {scope} selected, {errors} error(s), {warnings} warning(s), "

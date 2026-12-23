@@ -6,7 +6,7 @@ from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from typing import cast
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -44,8 +44,8 @@ def parse_override(expression: str) -> Override:
         return Override(key=normalized_key, value="")
 
     try:
-        value = _compat.tomllib.loads(f"value = {normalized_value}\n")["value"]
-    except _compat.tomllib.TOMLDecodeError:
+        value = tomllib.loads(f"value = {normalized_value}\n")["value"]
+    except tomllib.TOMLDecodeError:
         value = normalized_value
     return Override(key=normalized_key, value=value)
 

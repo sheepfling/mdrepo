@@ -1,17 +1,17 @@
 """Provider-neutral release metadata and artifact command coverage."""
 
-import subprocess
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import pytest
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 from scripts import release
 
 
 def test_project_version_is_scm_dynamic() -> None:
     with (release.ROOT / "pyproject.toml").open("rb") as stream:
-        project = _compat.tomllib.load(stream)["project"]
+        project = tomllib.load(stream)["project"]
 
     assert project["dynamic"] == ["version"]
     assert "version" not in project
@@ -38,12 +38,12 @@ def test_release_build_runs_build_and_twine_checks(
     unrelated.write_text("keep", encoding="utf-8")
     commands: list[list[str]] = []
 
-    def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    def fake_run(command: list[str], **_kwargs: object) -> CompletedProcess[str]:
         commands.append(command)
         if "build" in command:
             (tmp_path / f"{release.PACKAGE_NAME}-{version}.tar.gz").write_bytes(b"sdist")
             (tmp_path / f"{release.PACKAGE_NAME}-{version}-py3-none-any.whl").write_bytes(b"wheel")
-        return subprocess.CompletedProcess(command, 0)
+        return CompletedProcess(command, 0)
 
     monkeypatch.setattr(release.subprocess, "run", fake_run)
 

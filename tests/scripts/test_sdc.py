@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _cli
+from mdrepo._cli import main
 from mdrepo._compat import NotRequired, TypedDict
 
 CASES = Path(__file__).resolve().parents[2] / "docs/sdc/cases.jsonl"
@@ -54,7 +54,7 @@ def test_sdc(
     _write_case(case, tmp_path)
     args = case.get("args", ["."])
     before = _snapshot(tmp_path)
-    status = _cli.main(["check", "--format", "json", *args])
+    status = main(["check", "--format", "json", *args])
     output = capsys.readouterr()
     assert _snapshot(tmp_path) == before
     assert status == case["exit"]
@@ -64,12 +64,12 @@ def test_sdc(
     actual = [[item["rule_id"], item["path"]] for item in json.loads(output.out)]
     assert sorted(actual, key=str) == sorted(case["findings"], key=str)
     if "edits" in case:
-        assert _cli.main(["fix", "--dry-run", *args]) == 1
+        assert main(["fix", "--dry-run", *args]) == 1
         assert "@@" in capsys.readouterr().out
         assert _snapshot(tmp_path) == before
         expected = before | {key: value.encode() for key, value in case["edits"].items()}
         for _ in range(2):
-            assert _cli.main(["fix", *args]) == 0
+            assert main(["fix", *args]) == 0
             assert _snapshot(tmp_path) == expected
 
 
@@ -102,7 +102,7 @@ def test_terminal_guidance_on_reference_cases(
     case = next(item for item in _cases() if item["id"] == case_id)
     _write_case(case, tmp_path)
     before = _snapshot(tmp_path)
-    assert _cli.main(["rules", rule_id]) == 0
+    assert main(["rules", rule_id]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert any(line.strip().startswith("Example ") for line in lines)
     assert any(line.strip().startswith("Repair ") for line in lines)
@@ -111,6 +111,6 @@ def test_terminal_guidance_on_reference_cases(
     assert command[1] in {"fix", "check", "graph"}
     if command[1] == "fix":
         assert "--dry-run" in command
-    assert _cli.main(command[1:]) == status
+    assert main(command[1:]) == status
     assert marker in capsys.readouterr().out
     assert _snapshot(tmp_path) == before
