@@ -150,8 +150,9 @@ Referencing a type does not require another re-export. Incompatible changes to
 these contracts or their supported import paths are breaking changes.
 
 Prefix internal modules, packages and module-private helpers with `_` where appropriate.
-Internal modules may omit `__all__`. Use conventional imports and aliases. Package
-code can share its own internals and must use dependencies' public APIs.
+Internal modules may omit `__all__`. Package code may import symbols directly from
+its own internal modules and must use dependencies' public APIs. Import style leaves
+the supported export list unchanged.
 
 ## D · Design notes
 

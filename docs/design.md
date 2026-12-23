@@ -192,9 +192,11 @@ Use the `mdrepo` command or `python -m mdrepo` for repository checks.
 The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers version metadata
 and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
 
-Inside the package, `from mdrepo import _config` and `_config.ApplicationConfig`
-are conventional ways to share an internal type. Ordinary imports may keep their
-usual names, even in public modules. Use `__all__` to declare supported exports.
+Inside mdrepo, use `from mdrepo._config import ApplicationConfig` and annotate parameters
+with `ApplicationConfig` directly. In the Git-ignore adapter, `gitignore_walk.GitIgnorePolicy`
+identifies the dependency's implementation alongside mdrepo's own `GitIgnorePolicy`.
+Both choices follow the [import policy](python-engineering-policy.md#import-style-and-symbol-references).
+Only names listed in a public module's `__all__` are supported there.
 
 `tests/src/test_package_surface.py` checks import paths and types in public
 annotations, including nested types. `python -m scripts.check_pyright` runs strict

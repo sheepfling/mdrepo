@@ -26,6 +26,10 @@ between deliberate upgrades.
 
 ## Review dependencies and types
 
+- Import unambiguous symbols directly. For example, use `from mdrepo._models import Diagnostic`
+  inside the package and `from mdrepo.gitignore import GitIgnorePolicy` in consumer code.
+  Keep the [namespace](docs/design.md#public-import-boundary) when it clarifies which
+  implementation is in use.
 - Follow the [module boundaries](docs/design.md#module-dependencies). Check new imports
   in both directions. When a shared type needs a consumer, move the behavior to its owner
   or pass the dependency through an explicit contract.
@@ -68,7 +72,10 @@ pushing. Use the supported minimum when checking compatibility.
 | Rule selection and configuration        | `python -m pytest -q tests/src/test_effective_rules.py tests/src/test_config_edges.py`        |
 | Specification and examples              | `python -m pytest -q tests/scripts/test_sdc.py tests/scripts/test_documentation_contracts.py` |
 
-Ruff checks annotations, public docstrings and export ordering. Ruff 0.12 or newer
+Ruff checks annotations, public docstrings, export ordering, import groups and wildcard
+imports. Run `python -m ruff check --select I --fix src scripts tests` to sort imports.
+Review [symbol choices](docs/python-engineering-policy.md#import-style-and-symbol-references)
+for clarity. Ruff 0.12 or newer
 enforces [`PLC0415`](https://docs.astral.sh/ruff/rules/import-outside-top-level/) for local imports.
 Pyright checks types. The dependency test includes imports inside conditional blocks.
 The build check creates a temporary environment outside the checkout. It installs the

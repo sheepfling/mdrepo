@@ -9,8 +9,10 @@ Before implementing or reviewing a change, read the
 
 - **Keep Python 3.10.** This minimum is intentional. Use `mdrepo._compat` for
   version differences. Revisit the minimum only as an explicit compatibility change.
-- Check the public import path of every exposed type. Keep ordinary import names.
-  Use `__all__` to declare exports.
+- Check the public import path of every exposed type. Follow the
+  [import style](docs/python-engineering-policy.md#import-style-and-symbol-references)
+  and import unambiguous symbols directly. Keep meaningful namespaces and use
+  `__all__` to declare exports.
 - Keep [dependencies](docs/design.md#module-dependencies) acyclic. Import at module
   scope. Fix dependency direction before considering a local import or a
   `TYPE_CHECKING` guard. Document any permitted exception.

@@ -95,6 +95,8 @@ select = ["ANN", "B", "D", "E", "F", "I", "PLC0415", "RUF", "SIM", "UP"]
 convention = "google"
 
 [tool.ruff.lint.isort]
+# The 3.11+ branch of _compat imports tomllib from the standard library.
+extra-standard-library = ["tomllib"]
 known-first-party = ["mdrepo"]
 
 [tool.pyright]

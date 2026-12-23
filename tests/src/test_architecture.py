@@ -27,12 +27,19 @@ def test_imports_include_guarded_relative_and_aliased_dependencies() -> None:
         """
 import mdrepo.gitignore as ignore
 from mdrepo import __version__
+from mdrepo._reporting import TextWriter
 from . import _config
 if TYPE_CHECKING:
     from .._models import Document
 """
     )
-    modules = {"mdrepo", "mdrepo.gitignore", "mdrepo._feature._config", "mdrepo._models"}
+    modules = {
+        "mdrepo",
+        "mdrepo.gitignore",
+        "mdrepo._feature._config",
+        "mdrepo._models",
+        "mdrepo._reporting",
+    }
     assert set(_imports(tree, package="mdrepo._feature", modules=modules)) == modules
 
 

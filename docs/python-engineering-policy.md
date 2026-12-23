@@ -36,7 +36,7 @@ requires-python = ">=3.12"
 target-version = "py312"
 
 [tool.ruff.lint]
-extend-select = ["D", "UP", "RUF022", "PLC0415"]
+extend-select = ["D", "UP", "RUF022", "PLC0415", "I"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -58,8 +58,8 @@ typeCheckingMode = "strict"
   types, callbacks, constructors and properties. Opaque implementation types may stay private.
 - A public re-export may expose a private implementation. A reference alone requires no
   re-export. Existing standard library and third-party public paths suffice.
-- Prefer supported import paths without creating cycles. Use conventional import names
-  and aliases. Never add underscore aliases solely to hide imports.
+- Prefer supported public import paths without creating cycles. Internal code may import
+  directly from its own implementation modules. Exposed types still need supported paths.
 - Package-level re-exports are optional. Initializers providing an API must define
   `__all__`. Empty initializers are acceptable.
 - Use only other packages' supported APIs. A package may access its own internals.
@@ -88,6 +88,28 @@ typeCheckingMode = "strict"
   behind typed contracts at integration boundaries.
 - Forward references and deferred annotations must preserve dependency visibility,
   runtime annotation resolution, framework introspection, validation and schema generation.
+
+### Import style and symbol references
+
+- Prefer direct imports (`from module import Symbol`) when the name conveys enough meaning.
+  This applies to classes, functions, constants, enums, protocols and type aliases. Prefer
+  concise, unqualified annotations.
+- Retain a module name when it adds context, groups related operations, distinguishes
+  conflicting names or follows library conventions such as `import math` or
+  `import numpy as np`. Choose meaningful aliases when disambiguation is necessary.
+- Prefer importing public symbols directly from supported public modules. Within a package,
+  you may import internal symbols directly from their defining modules. Avoid new re-exports,
+  intermediate modules or dependency cycles solely to shorten a reference.
+- Use `__all__` to declare supported exports regardless of import style. Never introduce
+  underscore aliases or private module qualification solely to hide imports. Do not use
+  wildcard imports.
+- Group standard library, third-party and first-party imports separately, in that order.
+  Use automated sorting consistently.
+
+For example, inside the package prefer `from ._models import Diagnostic, Severity`
+and `Iterable[Diagnostic]` when the qualification in `Iterable[_models.Diagnostic]`
+adds no information. If callers need these types in a public signature, provide
+supported public import paths for them.
 
 ### Forward-compatible lazy imports
 
@@ -304,7 +326,8 @@ causes when translating exceptions and avoid unnecessary wrappers.
 Before accepting an implementation, verify that the following statements hold.
 
 - Public APIs and exposed types are explicit, documented and independently usable.
-- Dependencies are directional and visible. Import workarounds do not conceal cycles.
+- Dependencies are directional and visible. Imports are concise, retained namespaces
+  add meaning and import workarounds do not conceal architectural defects.
 - Inputs require only necessary capabilities. Outputs preserve intentional guarantees.
 - Domain invariants, named records and valid outcomes survive processing until serialization.
 - Collection conversions, copying, immutability, reflection and abstractions have a concrete purpose.

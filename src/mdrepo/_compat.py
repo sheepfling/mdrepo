@@ -4,10 +4,9 @@ import sys
 from enum import Enum
 
 if sys.version_info >= (3, 11):
+    import tomllib
     from enum import StrEnum
     from typing import NotRequired, Self, TypedDict
-
-    import tomllib
 else:
     import tomli as tomllib
     from typing_extensions import NotRequired, Self, TypedDict
