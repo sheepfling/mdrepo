@@ -6,8 +6,11 @@ non-prerelease release; the entries below document it and its preceding alpha se
 ## Unreleased
 
 - Marked the package as typed and declared the Git-ignore adapters' public attribute
-  types. Baseline exclusions now accept any iterable of patterns. Existing public
-  imports are unchanged.
+  types. Baseline exclusions now accept any iterable of patterns.
+- Exposed `gitignore_walk.GitIgnoreWalkEntry` through `mdrepo.gitignore`. The
+  `GitIgnoreWalker.walk()` annotation now names the existing entry type. Tuple
+  unpacking still works. Subclass overrides typed to yield plain tuples should
+  yield and declare `GitIgnoreWalkEntry` for static compatibility.
 - Unified rule ID validation across configuration files, overrides and exceptions.
   Empty `--select` and `--ignore` arguments preserve the configured filters.
 - Fixed relative document arguments from subdirectories. An explicit `.` now selects

@@ -2,9 +2,11 @@
 
 import ast
 import inspect
+from collections.abc import Iterator
 from pathlib import Path
 from pkgutil import iter_modules
 from typing import cast, get_args, get_origin, get_type_hints
+from unittest.mock import patch
 
 import gitignore_walk
 
@@ -28,11 +30,13 @@ def test_gitignore_exports_only_the_supported_api() -> None:
         "GitIgnoreDecision",
         "GitIgnoreError",
         "GitIgnorePolicy",
+        "GitIgnoreWalkEntry",
         "GitIgnoreWalker",
         "is_gitignored",
     ]
     assert gitignore.GitIgnoreDecision is gitignore_walk.GitIgnoreDecision
     assert gitignore.GitIgnoreError is gitignore_walk.GitIgnoreError
+    assert gitignore.GitIgnoreWalkEntry is gitignore_walk.GitIgnoreWalkEntry
     assert issubclass(gitignore.GitIgnoreError, RuntimeError)
 
 
@@ -48,7 +52,7 @@ def test_public_exports_are_static_and_follow_imports() -> None:
         assert ast.literal_eval(exports.value) == sorted(module.__all__)
 
 
-def test_public_attributes_and_reexported_decision() -> None:
+def test_public_attributes_and_reexported_results() -> None:
     assert get_type_hints(gitignore.GitIgnorePolicy)["root"] is Path
     walker = get_type_hints(gitignore.GitIgnoreWalker)
     assert walker["root"] is Path
@@ -56,6 +60,23 @@ def test_public_attributes_and_reexported_decision() -> None:
     assert (
         get_type_hints(gitignore.GitIgnorePolicy.explain)["return"] is gitignore.GitIgnoreDecision
     )
+    assert (
+        get_type_hints(gitignore.GitIgnoreWalker.walk)["return"]
+        == Iterator[gitignore.GitIgnoreWalkEntry]
+    )
+
+
+def test_gitignore_results_pass_through_without_reconstruction(tmp_path: Path) -> None:
+    policy = gitignore.GitIgnorePolicy(tmp_path)
+    walker = gitignore.GitIgnoreWalker(tmp_path, policy=policy)
+    decision = gitignore_walk.GitIgnoreDecision(path=tmp_path / "README.md", ignored=False)
+    entry = gitignore_walk.GitIgnoreWalkEntry(
+        directory=tmp_path, dir_names=["docs"], file_names=["README.md"]
+    )
+    with patch.object(gitignore_walk.GitIgnorePolicy, "explain", return_value=decision):
+        assert policy.explain("README.md") is decision
+    with patch.object(gitignore_walk.GitIgnoreWalker, "walk", return_value=iter([entry])):
+        assert next(walker.walk()) is entry
 
 
 def test_public_annotations_only_require_exported_mdrepo_types() -> None:
@@ -128,9 +149,8 @@ def test_string_enum_values_format_as_strings() -> None:
     assert f"{OutputFormat.JSON}" == "json"
 
 
-def test_internal_records_use_named_fields() -> None:
-    # The public os.walk-compatible adapter is an intentional protocol boundary.
-    for path in _PACKAGE.rglob("_*.py"):
+def test_records_use_named_fields() -> None:
+    for path in _PACKAGE.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Subscript) or not isinstance(node.slice, ast.Tuple):

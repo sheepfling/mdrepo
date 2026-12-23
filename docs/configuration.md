@@ -78,8 +78,8 @@ if is_gitignored("/path/to/repository", "artifacts/release.md"):
 
 policy = GitIgnorePolicy("/path/to/repository", initial_excludes=("build/**",))
 walker = GitIgnoreWalker("/path/to/repository", policy=policy)
-for directory, _, filenames in walker.walk(ignored=False):
-    print(directory, filenames)
+for entry in walker.walk(ignored=False):
+    print(entry.directory, entry.file_names)
 ```
 
 The target may be a string, `Path`, or other path-like object. Relative targets are interpreted
@@ -90,9 +90,10 @@ failure from a normal non-ignored result. Use `GitIgnorePolicy` when checking mu
 its `initial_excludes` argument accepts caller-owned baseline patterns. Other `mdrepo` modules
 remain internal and are not part of the stable import surface.
 
-Use `GitIgnorePolicy.explain()` when policy provenance is needed, and
-`GitIgnoreWalker.iter_files()` when a caller needs only safe file paths rather than
-the full `os.walk`-style directory tuple. The portable policy includes conventional global ignores,
+Use `GitIgnorePolicy.explain()` for policy provenance and `GitIgnoreWalker.iter_files()`
+when only file paths are needed. For directory names and pruning, `walk()` yields
+[`GitIgnoreWalkEntry` records](gitignore.md#python-api) that support `os.walk`-style unpacking.
+The portable policy includes conventional global ignores,
 repository `info/exclude`, and applicable ancestor `.gitignore` files. See
 [Git-ignore semantics](gitignore.md#semantics) for scope and compatibility details.
 

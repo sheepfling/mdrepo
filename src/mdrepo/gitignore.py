@@ -5,12 +5,13 @@ from os import PathLike
 from pathlib import Path
 
 import gitignore_walk
-from gitignore_walk import GitIgnoreDecision, GitIgnoreError
+from gitignore_walk import GitIgnoreDecision, GitIgnoreError, GitIgnoreWalkEntry
 
 __all__ = [
     "GitIgnoreDecision",
     "GitIgnoreError",
     "GitIgnorePolicy",
+    "GitIgnoreWalkEntry",
     "GitIgnoreWalker",
     "is_gitignored",
 ]
@@ -113,13 +114,16 @@ class GitIgnoreWalker:
         onerror: Callable[[OSError], object] | None = None,
         follow_links: bool = False,
         ignored: bool | None = None,
-    ) -> Iterator[tuple[Path, list[str], list[str]]]:
-        """Yield each directory with its child directory names and file names.
+    ) -> Iterator[GitIgnoreWalkEntry]:
+        """Yield entries with directory, dir_names and file_names fields.
+
+        Entries support os.walk-style unpacking. In top-down walks, edit dir_names
+        in place to prune traversal when ignored is None or False.
 
         Args:
             top: Starting directory, defaulting to the policy root.
-            topdown: Visit parents first. Editing child directories prunes traversal
-                except when selecting only ignored entries.
+            topdown: Visit parents first. Ignored-only walks still descend through
+                included directories to find nested ignored entries.
             onerror: Called for filesystem errors during traversal.
             follow_links: Must remain false.
             ignored: Select ignored entries with true, included entries with false,
@@ -148,6 +152,7 @@ class GitIgnoreWalker:
         ignored: bool | None = None,
     ) -> Iterator[Path]:
         """Yield file paths with the same selection and error behavior as walk()."""
+        # Keep unpacking here for existing walk() overrides that yield plain triples.
         for directory, _, filenames in self.walk(
             top,
             topdown=topdown,

@@ -18,6 +18,7 @@ from mdrepo.gitignore import (
     GitIgnoreDecision,
     GitIgnoreError,
     GitIgnorePolicy,
+    GitIgnoreWalkEntry,
     GitIgnoreWalker,
     is_gitignored,
 )
@@ -30,19 +31,18 @@ except GitIgnoreError as error:
 
 The package ships inline types. Both `GitIgnorePolicy.root` and `GitIgnoreWalker.root`
 are `pathlib.Path` objects. `GitIgnoreWalker.policy` is a `GitIgnorePolicy`.
-Import `GitIgnoreDecision` and `GitIgnoreError` as shown above. These are the same
-classes exported by `gitignore_walk`, so type annotations and exception handlers
-work through either public path.
+`GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry` are the same classes
+exported by `gitignore_walk`. Type annotations and exception handlers work through
+either public path.
 
 `GitIgnoreError` is a `RuntimeError`. Its `operation`, `path` and `source` attributes
 are strings when available and `None` otherwise. Use these fields to identify a
 failed operation, filesystem path or ignore source. Preserve the original exception
 when adding context, as in the example above.
 
-For repeated checks or repository traversal, initialize the engine once. Its `walk()` method uses
-an `os.walk`-style result and can filter to ignored or unignored entries. With `ignored=True`, it
-returns only ignored child names but still traverses safe unignored directories so nested ignored
-entries are discoverable. Initial exclusions are applied as the caller's baseline policy:
+For repeated checks or traversal, share a policy with the walker. Each `walk()` result is
+a `GitIgnoreWalkEntry` with a `directory` path and two lists of child names, `dir_names`
+and `file_names`. This example skips the `drafts` subtree.
 
 ```python
 policy = GitIgnorePolicy(
@@ -51,10 +51,17 @@ policy = GitIgnorePolicy(
 )
 walker = GitIgnoreWalker("/workspace/project", policy=policy)
 
-for directory, dir_names, filenames in walker.walk(ignored=False):
-    for filename in filenames:
-        print(directory / filename)
+for entry in walker.walk(ignored=False):
+    if "drafts" in entry.dir_names:
+        entry.dir_names.remove("drafts")
+    for filename in entry.file_names:
+        print(entry.directory / filename)
 ```
+
+Entries still unpack as `directory, dir_names, file_names`. Modifying `dir_names`
+in place prunes a top-down walk when `ignored` is `None` or `False`. With `ignored=True`,
+the walker reports only ignored child names and still descends through included
+directories to find nested ignored entries.
 
 The walk omits symlinks and special files. `follow_links=True` is rejected to preserve the same
 input-safety boundary used by Markdown discovery.
@@ -134,9 +141,9 @@ controls Markdown discovery when `respect-gitignore = true` (the default) and pr
 documents from creating orphan-graph noise. Set that option to `false` only when ignored Markdown
 must be inspected explicitly; durability checks still report links to ignored targets.
 
-Markdown discovery uses `GitIgnoreWalker.walk()` for regular-file and symlink-safe traversal. The
-engine's Git-ignore filtering is combined with mdrepo's separate ordered `include` and `exclude`
-policies; those policies are not silently merged into `.gitignore`.
+Markdown discovery uses `GitIgnoreWalker.iter_files()` to visit regular files without
+following symlinks. It applies mdrepo's ordered `include` and `exclude` patterns separately
+from the Git-ignore policy.
 
 The focused regression suite is in `tests/src/test_gitignore.py` and runs as part of the normal
 `python -m pytest` and `python -m mdrepo check .` validation flow.

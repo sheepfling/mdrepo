@@ -93,8 +93,8 @@ Case lookup, parsed overrides, link semantics and deduplication keys use named f
 A source range is a `TextSpan`. Changes are indexed by path so callers cannot pair a file
 with another file's diff by mistake. Positional data stays at protocol boundaries such as
 Markdown token maps, URL parts, lexicographic sort keys and the documented
-[`os.walk`-style traversal](gitignore.md#python-api). Callers can unpack the traversal
-triple and prune its directory list. Batch ignore decisions remain an ordered tuple
+[`os.walk`-style traversal](gitignore.md#python-api). Callers can unpack a
+`GitIgnoreWalkEntry` and prune its directory list. Batch ignore decisions remain an ordered tuple
 snapshot even though the dependency returns a list.
 
 A configuration load owns its freshly decoded TOML trees. Merging transfers nested
@@ -197,6 +197,12 @@ with `ApplicationConfig` directly. In the Git-ignore adapter, `gitignore_walk.Gi
 identifies the dependency's implementation alongside mdrepo's own `GitIgnorePolicy`.
 Both choices follow the [import policy](python-engineering-policy.md#import-style-and-symbol-references).
 Only names listed in a public module's `__all__` are supported there.
+
+`gitignore_walk` owns the decision, error and walk entry classes. Re-exporting them
+preserves type identity, exception handling and the live directory list used for pruning.
+mdrepo owns the empty baseline exclusions, tuple batch results, `ignored` selector and
+rejection of `follow_links=True`. Those established contracts require the policy and
+walker adapters. Revisit the adapters if the dependency can provide the same contracts.
 
 `tests/src/test_package_surface.py` checks import paths and types in public
 annotations, including nested types. `python -m scripts.check_pyright` runs strict

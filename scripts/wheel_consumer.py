@@ -11,6 +11,7 @@ from mdrepo.gitignore import (
     GitIgnoreDecision,
     GitIgnoreError,
     GitIgnorePolicy,
+    GitIgnoreWalkEntry,
     GitIgnoreWalker,
     is_gitignored,
 )
@@ -37,10 +38,14 @@ def main() -> None:
         walker = GitIgnoreWalker(root, policy=policy)
         assert walker.policy is policy
         traversal = walker.walk(ignored=False)
-        path, directories, filenames = next(traversal)
-        assert path == root and "docs" in directories
-        assert "README.md" in filenames and ignored.name not in filenames
-        directories.clear()
+        entry: GitIgnoreWalkEntry = next(traversal)
+        assert type(entry) is GitIgnoreWalkEntry
+        path, directories, filenames = entry
+        assert path == entry.directory == root
+        assert directories is entry.dir_names and "docs" in directories
+        assert filenames is entry.file_names and "README.md" in filenames
+        assert ignored.name not in filenames
+        entry.dir_names.clear()
         assert next(traversal, None) is None
         assert root / "README.md" in walker.iter_files(ignored=False)
         error = GitIgnoreError("read failed", operation="read", path=str(ignored))

@@ -133,9 +133,10 @@ Keep the [Python 3.10 compatibility exception](../design.md#python-compatibility
 while supporting existing installations. Use Google-style public docstrings.
 
 The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
-`mdrepo.gitignore`. Its complete API is `GitIgnorePolicy`, `GitIgnoreWalker`,
-`GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
-[query and traversal contract](../gitignore.md).
+`mdrepo.gitignore`. It exports `GitIgnorePolicy`, `GitIgnoreWalker` and `is_gitignored`,
+and re-exports the exact `GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry`
+classes from `gitignore_walk`. The [query and traversal contract](../gitignore.md)
+preserves named fields, entry unpacking and top-down directory pruning.
 
 Public modules declare supported names and intentional re-exports in a static,
 alphabetically sorted `__all__` immediately after imports.
@@ -144,7 +145,7 @@ accessible at runtime and carry no support commitment.
 
 The contract includes parameter and return types, public attributes and type aliases.
 Every type a consumer needs to name, construct or implement must have a supported
-import path. A public re-export can provide that path for an internal definition.
+import path to its authoritative definition. A public re-export can provide that path.
 Use existing public paths for standard library, dependency and project types.
 Referencing a type does not require another re-export. Incompatible changes to
 these contracts or their supported import paths are breaking changes.

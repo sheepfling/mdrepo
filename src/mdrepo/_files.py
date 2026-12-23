@@ -53,12 +53,10 @@ def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[
     collected: list[Path] = []
     try:
         ignored = False if config.respect_gitignore else None
-        for directory, _, filenames in gitignore.walk(ignored=ignored):
-            for filename in filenames:
-                path = directory / filename
-                relative = path.relative_to(root).as_posix()
-                if _pattern_reason(relative, include=include_spec, exclude=exclude_spec) is None:
-                    collected.append(path.resolve())
+        for path in gitignore.iter_files(ignored=ignored):
+            relative = path.relative_to(root).as_posix()
+            if _pattern_reason(relative, include=include_spec, exclude=exclude_spec) is None:
+                collected.append(path.resolve())
     except (GitIgnoreError, OSError) as error:
         raise FileDiscoveryError(
             f"unable to inspect repository files under {root}: {error}"

@@ -362,11 +362,11 @@ def test_gitignore_engine_prunes_ignored_directories_and_supports_topdown_prunin
     assert all(not path.startswith("ignored") for path in unignored_directories)
 
     visited: set[str] = set()
-    for directory, dir_names, _ in engine.walk():
-        relative = directory.relative_to(repository.root).as_posix()
+    for entry in engine.walk():
+        relative = entry.directory.relative_to(repository.root).as_posix()
         visited.add(relative)
-        if directory == repository.root:
-            dir_names[:] = [name for name in dir_names if name != "kept"]
+        if entry.directory == repository.root:
+            entry.dir_names.remove("kept")
 
     assert "ignored" in visited
     assert "ignored/nested" in visited
@@ -641,7 +641,7 @@ def test_bottom_up_walk_prunes_ignored_subtrees(repository: RepositoryBuilder) -
     walker = GitIgnoreWalker(repository.root)
 
     entries = list(walker.walk(topdown=False, ignored=False))
-    assert entries[-1][0] == repository.root
-    assert all(not path.is_relative_to(repository.root / "ignored") for path, _, _ in entries)
+    assert entries[-1].directory == repository.root
+    assert all(not row.directory.is_relative_to(repository.root / "ignored") for row in entries)
     assert kept in tuple(walker.iter_files(topdown=False, ignored=False))
     assert not tuple(walker.iter_files("ignored", ignored=False))
