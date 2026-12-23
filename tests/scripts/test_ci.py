@@ -2,6 +2,7 @@
 
 import subprocess
 from collections.abc import Sequence
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -61,8 +62,10 @@ def test_ci_runner_executes_every_command_until_failure(
     assert executed == commands
 
 
-def test_build_check_runs_sdist_wheel_then_twine(
+@pytest.mark.parametrize("consumer_exit", [0, 1])
+def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
     monkeypatch: pytest.MonkeyPatch,
+    consumer_exit: int,
 ) -> None:
     commands: list[list[str]] = []
     environments: list[dict[str, str]] = []
@@ -72,6 +75,14 @@ def test_build_check_runs_sdist_wheel_then_twine(
         **kwargs: object,
     ) -> subprocess.CompletedProcess[str]:
         commands.append(command)
+        if "build" in command:
+            output = Path(command[command.index("--outdir") + 1])
+            output.mkdir()
+            (output / "mdrepo-test.whl").touch()
+        if command[1] == "-I":
+            assert kwargs["cwd"] != check_build.ROOT
+        if command[1] == "-I" and command[-1].endswith("wheel_consumer.py") and "-m" not in command:
+            return subprocess.CompletedProcess(command, consumer_exit)
         environment = kwargs.get("env")
         if environment is not None:
             assert isinstance(environment, dict)
@@ -80,10 +91,19 @@ def test_build_check_runs_sdist_wheel_then_twine(
 
     monkeypatch.setattr(check_build.subprocess, "run", fake_run)
 
-    assert check_build.main() == 0
+    assert check_build.main() == consumer_exit
     assert commands[0][1:4] == ["-m", "build", "--sdist"]
     assert "--wheel" in commands[0]
     assert commands[1][1:4] == ["-m", "twine", "check"]
     assert environments[0][check_build.SCM_VERSION_ENV] == check_build.package_version(
         check_build.PACKAGE_NAME
     )
+    assert commands[2][1:4] == ["-I", "-m", "venv"]
+    install = commands[3]
+    assert "install" in install and install[-1].endswith("mdrepo-test.whl")
+    assert install[0] != commands[0][0]
+    assert commands[4][0:2] == [install[0], "-I"]
+    if consumer_exit:
+        assert len(commands) == 5
+    else:
+        assert commands[5][-3:] == ["--pythonpath", install[0], commands[4][-1]]

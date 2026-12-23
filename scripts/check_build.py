@@ -9,7 +9,7 @@ from contextlib import suppress
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from pathlib import Path
-from shutil import copytree, ignore_patterns
+from shutil import copyfile, copytree, ignore_patterns
 from tempfile import TemporaryDirectory
 
 import mdrepo
@@ -66,11 +66,38 @@ def main() -> int:
             for path in sorted(Path(output).glob("*"))
             if path.is_file() and not path.is_symlink()
         ]
-        return subprocess.run(
+        checked = subprocess.run(
             [sys.executable, "-m", "twine", "check", *(str(path) for path in distributions)],
             cwd=ROOT,
             check=False,
-        ).returncode
+        )
+        if checked.returncode:
+            return checked.returncode
+        wheels = [path for path in distributions if path.suffix == ".whl"]
+        if len(wheels) != 1:
+            print(f"Expected one wheel, found {len(wheels)}.", file=sys.stderr)
+            return 1
+        return _check_consumer(wheel=wheels[0], directory=temporary_root)
+
+
+def _check_consumer(*, wheel: Path, directory: Path) -> int:
+    """Install the built wheel away from the checkout and the editable install."""
+
+    environment = directory / "consumer-env"
+    python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    example = directory / "wheel_consumer.py"
+    copyfile(ROOT / "scripts" / example.name, example)
+    commands = [
+        [sys.executable, "-I", "-m", "venv", str(environment)],
+        [str(python), "-I", "-m", "pip", "install", "--disable-pip-version-check", str(wheel)],
+        [str(python), "-I", str(example)],
+        [sys.executable, "-I", "-m", "pyright", "--pythonpath", str(python), str(example)],
+    ]
+    for command in commands:
+        result = subprocess.run(command, cwd=directory, check=False)
+        if result.returncode:
+            return result.returncode
+    return 0
 
 
 def _build_environment() -> dict[str, str]:
