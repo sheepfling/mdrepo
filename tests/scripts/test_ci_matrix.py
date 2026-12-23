@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from mdrepo import _compat
 from scripts import ci_matrix
 
 
@@ -21,7 +22,18 @@ def _installed_runtime(*_args: object, **_kwargs: object) -> SimpleNamespace:
 
 
 def test_supported_versions_cover_metadata_boundaries() -> None:
-    assert ci_matrix.SUPPORTED_VERSIONS == ("3.10", "3.11", "3.12", "3.13", "3.14", "3.15")
+    with (ci_matrix.ROOT / "pyproject.toml").open("rb") as stream:
+        config = _compat.tomllib.load(stream)
+    minimum = ci_matrix.SUPPORTED_VERSIONS[0]
+    assert minimum == "3.10"
+    assert config["project"]["requires-python"] == f">={minimum}"
+    assert config["tool"]["ruff"]["target-version"] == "py" + minimum.replace(".", "")
+    assert config["tool"]["pyright"]["pythonVersion"] == minimum
+    classifiers = config["project"]["classifiers"]
+    prefix = "Programming Language :: Python :: 3."
+    assert tuple(c.split()[-1] for c in classifiers if c.startswith(prefix)) == (
+        ci_matrix.SUPPORTED_VERSIONS
+    )
 
 
 def test_interpreter_prefers_the_running_supported_python(

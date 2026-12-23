@@ -17,6 +17,14 @@ from mdrepo.gitignore import (
 from tests.support import RepositoryBuilder
 
 
+def test_baseline_patterns_accept_one_pass_iterables(repository: RepositoryBuilder) -> None:
+    page = repository.markdown("draft.md", "# Draft")
+    policy = GitIgnorePolicy(repository.root, initial_excludes=iter(["draft.md"]))
+    assert policy.is_ignored(page)
+    walker = GitIgnoreWalker(repository.root, initial_excludes=iter(["draft.md"]))
+    assert page in walker.iter_files(ignored=True)
+
+
 @pytest.mark.parametrize(
     ("pattern", "relative"),
     [

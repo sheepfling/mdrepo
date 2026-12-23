@@ -34,6 +34,11 @@ Import `GitIgnoreDecision` and `GitIgnoreError` as shown above. These are the sa
 classes exported by `gitignore_walk`, so type annotations and exception handlers
 work through either public path.
 
+`GitIgnoreError` is a `RuntimeError`. Its `operation`, `path` and `source` attributes
+are strings when available and `None` otherwise. Use these fields to identify a
+failed operation, filesystem path or ignore source. Preserve the original exception
+when adding context, as in the example above.
+
 For repeated checks or repository traversal, initialize the engine once. Its `walk()` method uses
 an `os.walk`-style result and can filter to ignored or unignored entries. With `ignored=True`, it
 returns only ignored child names but still traverses safe unignored directories so nested ignored

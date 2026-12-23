@@ -129,12 +129,16 @@ See the [rule reference](../rules.md).
 
 ### S7. Python API and visibility
 
+Keep the [Python 3.10 compatibility exception](../design.md#python-compatibility)
+while supporting existing installations. Use Google-style public docstrings.
+
 The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
 `mdrepo.gitignore`. Its complete API is `GitIgnorePolicy`, `GitIgnoreWalker`,
 `GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
 [query and traversal contract](../gitignore.md).
 
-Public modules declare supported names and intentional re-exports in `__all__`.
+Public modules declare supported names and intentional re-exports in a static,
+alphabetically sorted `__all__` immediately after imports.
 Package initializers do the same when they provide an API. Other names may be
 accessible at runtime and carry no support commitment.
 

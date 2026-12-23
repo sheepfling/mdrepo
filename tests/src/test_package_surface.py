@@ -23,17 +23,28 @@ def test_only_gitignore_is_a_public_submodule() -> None:
 
 
 def test_gitignore_exports_only_the_supported_api() -> None:
-    expected = {
+    assert gitignore.__all__ == [
         "GitIgnoreDecision",
         "GitIgnoreError",
         "GitIgnorePolicy",
         "GitIgnoreWalker",
         "is_gitignored",
-    }
-    assert set(gitignore.__all__) == expected
+    ]
     assert gitignore.GitIgnoreDecision is gitignore_walk.GitIgnoreDecision
     assert gitignore.GitIgnoreError is gitignore_walk.GitIgnoreError
     assert issubclass(gitignore.GitIgnoreError, RuntimeError)
+
+
+def test_public_exports_are_static_and_follow_imports() -> None:
+    for module in (mdrepo, gitignore):
+        tree = ast.parse(inspect.getsource(module))
+        assert ast.get_docstring(tree), module.__name__
+        exports = next(
+            node for node in tree.body[1:] if not isinstance(node, (ast.Import, ast.ImportFrom))
+        )
+        assert isinstance(exports, ast.Assign) and len(exports.targets) == 1, module.__name__
+        assert isinstance(exports.targets[0], ast.Name) and exports.targets[0].id == "__all__"
+        assert ast.literal_eval(exports.value) == sorted(module.__all__)
 
 
 def test_public_attributes_and_reexported_decision() -> None:

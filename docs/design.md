@@ -120,6 +120,18 @@ The graph is generic Markdown reachability. It is not a replacement for a docume
 navigation model. In a MkDocs project, rumdl `MD074` can validate `mkdocs.yml` membership while
 `MDR101` independently checks prose-link reachability; enable both only when both properties matter.
 
+## Python compatibility
+
+This project retains Python 3.10 support as a compatibility exception to the
+Python 3.12 baseline. Raising the minimum would break installation for existing
+3.10 and 3.11 consumers. Keep package metadata, Ruff, Pyright and the CI matrix
+aligned with the supported minimum.
+
+Use syntax understood by 3.10. Defer native `type` statements and type parameters
+until the minimum reaches 3.12. The TOML reader and string enum fallbacks live in
+`mdrepo._compat`. Remove those fallbacks once the minimum reaches 3.11. Revisit
+the baseline when planning a breaking release.
+
 ## Public import boundary
 
 Use the `mdrepo` command or `python -m mdrepo` for repository checks.
