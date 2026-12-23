@@ -95,7 +95,7 @@ def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
         fix=fix,
     )
 
-    assert _fixes.collect_fixes((diagnostic, duplicate)) == (fix,)
+    assert _fixes.collect_fixes((diagnostic, duplicate)) == [fix]
 
     conflicting = _models.Fix(
         path=path,
@@ -168,7 +168,7 @@ def test_dry_run_returns_diff_without_writing(tmp_path: Path) -> None:
     result = _fixes.apply_fixes(fixes=(fix,), root=tmp_path, encoding="utf-8", dry_run=True)
 
     assert result.applied_count == 1
-    assert result.changed_files == (path,)
-    assert "docs\\guide.md" in result.diffs[0]
-    assert "docs/guide.md" in result.diffs[0]
+    assert list(result.diffs) == [path]
+    assert "docs\\guide.md" in result.diffs[path]
+    assert "docs/guide.md" in result.diffs[path]
     assert path.read_text(encoding="utf-8") == "[Guide](docs\\guide.md)\n"

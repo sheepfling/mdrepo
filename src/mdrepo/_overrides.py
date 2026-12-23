@@ -2,30 +2,36 @@
 
 from __future__ import annotations
 
-import copy
 from collections.abc import Mapping, MutableMapping
+from dataclasses import dataclass
 from typing import cast
 
 from mdrepo import _compat
 
 
-def deep_merge(base: Mapping[str, object], overlay: Mapping[str, object]) -> dict[str, object]:
-    """Recursively merge tables; lists and scalar values replace earlier values."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Override:
+    """One dotted setting and its decoded TOML value or string fallback."""
 
-    merged = copy.deepcopy(dict(base))
+    key: str
+    value: object
+
+
+def merge_into(target: MutableMapping[str, object], overlay: Mapping[str, object]) -> None:
+    """Merge freshly parsed TOML into the loader's private table.
+
+    The loader takes ownership of nested tables and arrays from each source.
+    """
+
     for key, value in overlay.items():
-        current = merged.get(key)
+        current = target.get(key)
         if isinstance(current, dict) and isinstance(value, dict):
-            merged[key] = deep_merge(
-                cast(dict[str, object], current),
-                cast(dict[str, object], value),
-            )
+            merge_into(cast(dict[str, object], current), cast(dict[str, object], value))
         else:
-            merged[key] = copy.deepcopy(value)
-    return merged
+            target[key] = value
 
 
-def parse_override(expression: str) -> tuple[str, object]:
+def parse_override(expression: str) -> Override:
     """Parse ``dotted.key=TOML_VALUE`` with a string fallback."""
 
     key, separator, raw_value = expression.partition("=")
@@ -35,13 +41,13 @@ def parse_override(expression: str) -> tuple[str, object]:
     normalized_key = key.strip()
     normalized_value = raw_value.strip()
     if not normalized_value:
-        return normalized_key, ""
+        return Override(key=normalized_key, value="")
 
     try:
         value = _compat.tomllib.loads(f"value = {normalized_value}\n")["value"]
     except _compat.tomllib.TOMLDecodeError:
         value = normalized_value
-    return normalized_key, value
+    return Override(key=normalized_key, value=value)
 
 
 def set_dotted_value(target: MutableMapping[str, object], dotted_key: str, value: object) -> None:

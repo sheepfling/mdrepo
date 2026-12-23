@@ -77,11 +77,12 @@ def test_images_and_autolinks_are_recorded(tmp_path: Path) -> None:
 
     document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
-    assert [(link.kind, link.target) for link in document.links] == [
-        (_models.LinkKind.IMAGE, "assets/logo.png"),
-        (_models.LinkKind.LINK, "https://example.com/docs"),
-    ]
-    assert document.links[1].source_kind is _models.LinkSourceKind.AUTOLINK
+    image, autolink = document.links
+    assert image.kind is _models.LinkKind.IMAGE
+    assert image.target == "assets/logo.png"
+    assert autolink.kind is _models.LinkKind.LINK
+    assert autolink.target == "https://example.com/docs"
+    assert autolink.source_kind is _models.LinkSourceKind.AUTOLINK
 
 
 def test_nested_and_angle_destinations_preserve_decoded_targets(tmp_path: Path) -> None:

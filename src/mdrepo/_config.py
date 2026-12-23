@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, cast
 
@@ -208,17 +209,14 @@ def load_configuration(
 ) -> LoadedConfig:
     """Discover, merge, override, and validate repository configuration."""
 
-    explicit_paths = tuple(path.expanduser().resolve() for path in config_paths)
+    explicit_paths = (path.expanduser().resolve() for path in config_paths)
     root = _resolve_root(
         cwd=cwd.resolve(),
         root_override=root_override,
     )
     discovered_paths = _config_paths_at_root(root)
 
-    ordered_paths: list[Path] = []
-    for path in (*discovered_paths, *explicit_paths):
-        if path not in ordered_paths:
-            ordered_paths.append(path)
+    ordered_paths = dict.fromkeys(chain(discovered_paths, explicit_paths))
 
     merged: dict[str, object] = {}
     loaded_sources: list[Path] = []
@@ -230,13 +228,13 @@ def load_configuration(
         section = _read_config_section(path)
         if section is None:
             continue
-        merged = _overrides.deep_merge(merged, section)
+        _overrides.merge_into(merged, section)
         loaded_sources.append(path)
 
     try:
         for expression in overrides:
-            key, value = _overrides.parse_override(expression)
-            _overrides.set_dotted_value(merged, key, value)
+            override = _overrides.parse_override(expression)
+            _overrides.set_dotted_value(merged, override.key, override.value)
     except ValueError as error:
         raise ConfigurationError(str(error)) from error
 
@@ -282,16 +280,14 @@ def _discover_root(start: Path) -> Path | None:
     return git_fallback
 
 
-def _config_paths_at_root(root: Path) -> tuple[Path, ...]:
-    paths: list[Path] = []
+def _config_paths_at_root(root: Path) -> Iterator[Path]:
     for filename in _CONFIG_FILENAMES:
         path = root / filename
         if not path.is_file():
             continue
         if filename == "pyproject.toml" and not _pyproject_has_section(path):
             continue
-        paths.append(path)
-    return tuple(paths)
+        yield path
 
 
 def _pyproject_has_section(path: Path) -> bool:

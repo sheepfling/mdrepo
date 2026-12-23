@@ -104,29 +104,29 @@ def test_case_canonicalization_distinguishes_exact_missing_and_outside_paths(
     (tmp_path / "Docs").mkdir()
     (tmp_path / "Docs" / "Guide.md").write_text("# Guide\n", encoding="utf-8")
 
-    canonical, exists, mismatch = _resolution.canonicalize_case(
+    canonical = _resolution.canonicalize_case(
         root=tmp_path,
         candidate=tmp_path / "docs" / "guide.md",
     )
-    assert canonical == tmp_path / "Docs" / "Guide.md"
-    assert exists is True
-    assert mismatch is True
+    assert canonical.path == tmp_path / "Docs" / "Guide.md"
+    assert canonical.exists is True
+    assert canonical.mismatch is True
 
-    missing, exists, mismatch = _resolution.canonicalize_case(
+    missing = _resolution.canonicalize_case(
         root=tmp_path,
         candidate=tmp_path / "missing.md",
     )
-    assert missing is None
-    assert exists is False
-    assert mismatch is False
+    assert missing.path is None
+    assert missing.exists is False
+    assert missing.mismatch is False
 
-    outside, exists, mismatch = _resolution.canonicalize_case(
+    outside = _resolution.canonicalize_case(
         root=tmp_path,
         candidate=tmp_path.parent / "outside.md",
     )
-    assert outside is None
-    assert exists is False
-    assert mismatch is False
+    assert outside.path is None
+    assert outside.exists is False
+    assert outside.mismatch is False
 
 
 def test_target_rendering_quotes_paths_and_preserves_query_fragments(tmp_path: Path) -> None:

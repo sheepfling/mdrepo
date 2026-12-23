@@ -122,10 +122,10 @@ def resolve_local_target(
         if not candidate_path.is_relative_to(root):
             outside_root = True
         else:
-            canonical_path, exists, case_mismatch = canonicalize_case(
-                root=root,
-                candidate=candidate_path,
-            )
+            match = canonicalize_case(root=root, candidate=candidate_path)
+            canonical_path = match.path
+            exists = match.exists
+            case_mismatch = match.mismatch
             resolved_candidate = (canonical_path or candidate_path).resolve(strict=False)
             if not resolved_candidate.is_relative_to(root):
                 outside_root = True
@@ -150,11 +150,12 @@ def resolve_local_target(
         and normalized_path.endswith("/")
         and suggested_target is not None
     ):
-        trimmed, raw_suffix = _trim_raw_directory_path(occurrence.raw_target)
-        if not (case_mismatch or has_backslashes or root_relative):
-            suggested_target = (trimmed or ".") + raw_suffix
-        else:
-            suggested_target = suggested_target.split("?", 1)[0].split("#", 1)[0] + raw_suffix
+        corrected_path = None
+        if case_mismatch or has_backslashes or root_relative:
+            corrected_path = suggested_target.split("?", 1)[0].split("#", 1)[0]
+        suggested_target = _trim_raw_directory_path(
+            occurrence.raw_target, corrected_path=corrected_path
+        )
 
     return LocalTargetResolution(
         occurrence=occurrence,
@@ -175,7 +176,7 @@ def resolve_local_target(
     )
 
 
-def _trim_raw_directory_path(raw_target: str) -> tuple[str, str]:
+def _trim_raw_directory_path(raw_target: str, *, corrected_path: str | None) -> str:
     """Remove trailing separators without rewriting Markdown escapes or URL suffixes."""
 
     path_parts: list[str] = []
@@ -188,36 +189,50 @@ def _trim_raw_directory_path(raw_target: str) -> tuple[str, str]:
         if decoded in {"?", "#"}:
             suffix_start = token.start()
             break
+        if corrected_path is not None:
+            continue
         path_parts.append(decoded)
         source_offsets.extend([token.start()] * len(decoded))
+    suffix = raw_target[suffix_start:]
+    if corrected_path is not None:
+        return corrected_path + suffix
     # Markdown entities can form part of a percent escape (e.g. &percnt;2F
     # or %2&#70;), so recognize URL separators after joining decoded tokens.
     trailing = re.search(r"(?:[/\\]|%2[fF]|%5[cC])+$", "".join(path_parts))
     path_end = source_offsets[trailing.start()] if trailing is not None else suffix_start
-    return raw_target[:path_end], raw_target[suffix_start:]
+    return (raw_target[:path_end] or ".") + suffix
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CaseMatch:
+    """On-disk spelling, including partial mismatches and dangling symlinks."""
+
+    path: Path | None = None
+    exists: bool = False
+    mismatch: bool = False
 
 
 def canonicalize_case(
     *,
     root: Path,
     candidate: Path,
-) -> tuple[Path | None, bool, bool]:
+) -> CaseMatch:
     """Find the exact on-disk path spelling independent of host case sensitivity."""
 
     try:
         relative = candidate.relative_to(root)
     except ValueError:
-        return None, False, False
+        return CaseMatch()
 
     current = root
     mismatch = False
     for part in relative.parts:
         if not current.is_dir():
-            return None, False, mismatch
+            return CaseMatch(mismatch=mismatch)
         try:
-            children = tuple(current.iterdir())
+            children = list(current.iterdir())
         except OSError:
-            return None, False, mismatch
+            return CaseMatch(mismatch=mismatch)
 
         exact = next((child for child in children if child.name == part), None)
         if exact is not None:
@@ -226,10 +241,10 @@ def canonicalize_case(
 
         folded = [child for child in children if child.name.casefold() == part.casefold()]
         if len(folded) != 1:
-            return None, False, mismatch
+            return CaseMatch(mismatch=mismatch)
         current = folded[0]
         mismatch = True
-    return current, current.exists(), mismatch
+    return CaseMatch(path=current, exists=current.exists(), mismatch=mismatch)
 
 
 def _make_relative_target(
@@ -297,8 +312,8 @@ def _document_candidate(
     candidate: Path,
     documents: Container[Path],
 ) -> Path | None:
-    canonical, exists, _ = canonicalize_case(root=root, candidate=candidate)
-    if not exists or canonical is None:
+    match = canonicalize_case(root=root, candidate=candidate)
+    if not match.exists or match.path is None:
         return None
-    resolved = canonical.resolve()
+    resolved = match.path.resolve()
     return resolved if resolved in documents else None

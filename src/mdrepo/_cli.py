@@ -8,6 +8,7 @@ import sys
 import textwrap
 from collections import Counter
 from collections.abc import Sequence
+from itertools import chain
 from pathlib import Path
 from typing import TypedDict
 
@@ -34,7 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit status."""
 
     parser = _build_parser()
-    namespace = parser.parse_args(list(argv) if argv is not None else None)
+    namespace = parser.parse_args(argv)
     try:
         if namespace.command == "init":
             return _init(namespace=namespace, stdout=sys.stdout)
@@ -246,13 +247,13 @@ def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
     return _config.load_configuration(
         cwd=cwd,
         root_override=getattr(namespace, "root", None),
-        config_paths=list(getattr(namespace, "config", [])),
+        config_paths=getattr(namespace, "config", ()),
         overrides=overrides,
     )
 
 
 def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> int:
-    roots = list(namespace.orphan_root or [])
+    roots = namespace.orphan_root or ()
     if any(not root.strip() for root in roots):
         raise _CliError("orphan roots must not be blank")
     if len(set(roots)) != len(roots):
@@ -302,7 +303,7 @@ def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> in
     return 0
 
 
-def _starter_configuration(*, orphan_roots: list[str], standalone: bool) -> str:
+def _starter_configuration(*, orphan_roots: Sequence[str], standalone: bool) -> str:
     serialized_roots = ", ".join(json.dumps(root) for root in orphan_roots)
     roots_line = (
         f"roots = [{serialized_roots}]\n"
@@ -384,11 +385,11 @@ def _check(
 ) -> int:
     result = _engine.run_repository(
         loaded_config=loaded,
-        requested_paths=list(namespace.paths),
+        requested_paths=namespace.paths,
     )
     rendered = result.diagnostics
     if namespace.show_suppressed:
-        rendered = tuple((*rendered, *result.suppressed))
+        rendered = chain(rendered, result.suppressed)
     _reporting.write_diagnostics(
         diagnostics=rendered,
         output_format=loaded.model.output,
@@ -416,7 +417,7 @@ def _fix(
 
     initial = _engine.run_repository(
         loaded_config=loaded,
-        requested_paths=list(namespace.paths),
+        requested_paths=namespace.paths,
     )
     fixes = _fixes.collect_fixes(initial.diagnostics)
     fix_result = _fixes.apply_fixes(
@@ -427,7 +428,7 @@ def _fix(
     )
 
     if namespace.dry_run or namespace.diff:
-        for diff in fix_result.diffs:
+        for diff in fix_result.diffs.values():
             stdout.write(diff)
             if diff and not diff.endswith("\n"):
                 stdout.write("\n")
@@ -437,17 +438,17 @@ def _fix(
         _write_preview(
             result=initial,
             edits=fix_result.applied_count,
-            files=len(fix_result.changed_files),
+            files=len(fix_result.diffs),
             stream=stderr,
         )
     else:
         remaining = _engine.run_repository(
             loaded_config=loaded,
-            requested_paths=list(namespace.paths),
+            requested_paths=namespace.paths,
         )
         rendered = remaining.diagnostics
         if namespace.show_suppressed:
-            rendered = tuple((*rendered, *remaining.suppressed))
+            rendered = chain(rendered, remaining.suppressed)
         _reporting.write_diagnostics(
             diagnostics=rendered,
             output_format=loaded.model.output,
@@ -456,7 +457,7 @@ def _fix(
 
         stderr.write(
             f"mdrepo: applied {_count(fix_result.applied_count, 'edit')} "
-            f"in {_count(len(fix_result.changed_files), 'file')}\n"
+            f"in {_count(len(fix_result.diffs), 'file')}\n"
         )
     _write_check_notes(config=loaded.model, result=remaining, stream=stderr)
     if namespace.summary:
@@ -712,7 +713,7 @@ def _write_preview(
 ) -> None:
     """Keep stdout usable as a patch, even when no edit can resolve a finding."""
 
-    manual = tuple(item for item in result.diagnostics if item.fix is None)
+    manual = [item for item in result.diagnostics if item.fix is None]
     edit_count = _count(edits, "automatic edit")
     if files:
         edit_count += f" in {_count(files, 'file')}"

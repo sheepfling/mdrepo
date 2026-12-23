@@ -43,10 +43,10 @@ def test_ci_runner_maps_unstartable_commands_to_failure(
 def test_ci_runner_executes_every_command_until_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    commands = (("python", "first"), ("python", "second"), ("python", "third"))
+    commands = [("python", "first"), ("python", "second"), ("python", "third")]
     executed: list[tuple[str, ...]] = []
 
-    def fake_commands(*, fix: bool = False) -> tuple[tuple[str, ...], ...]:
+    def fake_commands(*, fix: bool = False) -> list[tuple[str, ...]]:
         _ = fix
         return commands
 
@@ -58,7 +58,7 @@ def test_ci_runner_executes_every_command_until_failure(
     monkeypatch.setattr(ci, "run_command", fake_run_command)
 
     assert ci.main(()) == 0
-    assert executed == list(commands)
+    assert executed == commands
 
 
 def test_build_check_runs_sdist_wheel_then_twine(

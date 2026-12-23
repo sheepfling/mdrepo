@@ -27,17 +27,18 @@ class DocumentGraph:
 
         return self.predecessors.keys()
 
-    def route_to(self, target: Path) -> tuple[Path, ...]:
+    def route_to(self, target: Path) -> list[Path]:
         """Trace one shortest route from an eligible root, or return no route."""
 
         if target not in self.predecessors:
-            return ()
+            return []
         route: list[Path] = []
         current: Path | None = target
         while current is not None:
             route.append(current)
             current = self.predecessors[current]
-        return tuple(reversed(route))
+        route.reverse()
+        return route
 
 
 def eligible_paths(*, root: Path, paths: Collection[Path]) -> frozenset[Path]:
@@ -122,8 +123,8 @@ def resolve_root(*, root: Path, configured: str) -> Path | None:
     """Resolve the configured spelling before testing graph membership."""
 
     candidate = Path(os.path.abspath(os.path.join(root, configured)))
-    canonical, exists, _ = _resolution.canonicalize_case(root=root, candidate=candidate)
-    return canonical.resolve() if exists and canonical is not None else None
+    match = _resolution.canonicalize_case(root=root, candidate=candidate)
+    return match.path.resolve() if match.exists and match.path is not None else None
 
 
 def _walk(

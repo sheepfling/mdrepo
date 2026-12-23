@@ -72,9 +72,9 @@ def test_link_rules_respect_portability_toggles(repository: RepositoryBuilder) -
             }
         },
     )
-    assert _RULES[_models.RuleId.ABSOLUTE_LINK].check(relaxed) == ()
-    assert _RULES[_models.RuleId.REPOSITORY_ESCAPE].check(relaxed) == ()
-    assert _RULES[_models.RuleId.NON_POSIX_LINK].check(relaxed) == ()
+    assert _RULES[_models.RuleId.ABSOLUTE_LINK].check(relaxed) == []
+    assert _RULES[_models.RuleId.REPOSITORY_ESCAPE].check(relaxed) == []
+    assert _RULES[_models.RuleId.NON_POSIX_LINK].check(relaxed) == []
 
 
 @pytest.mark.parametrize(

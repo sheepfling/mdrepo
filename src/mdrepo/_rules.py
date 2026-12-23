@@ -205,15 +205,15 @@ class _Rule(Protocol):
 
     metadata: _RuleMetadata
 
-    def check(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def check(self, context: RuleContext) -> list[_models.Diagnostic]:
         """Apply the same configuration gates used by the effective rule listing."""
 
         if disabled_reason(config=context.config, rule_id=self.metadata.rule_id):
-            return ()
+            return []
         return self._evaluate(context)
 
     @abstractmethod
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]: ...
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]: ...
 
 
 class _NonPosixLocalLinkRule(_Rule):
@@ -221,7 +221,7 @@ class _NonPosixLocalLinkRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.NON_POSIX_LINK]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             if link.local is None or not link.local.has_backslashes:
@@ -235,7 +235,7 @@ class _NonPosixLocalLinkRule(_Rule):
                     fix_description="normalize the local destination to a POSIX relative path",
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 class _AbsoluteLocalLinkRule(_Rule):
@@ -243,7 +243,7 @@ class _AbsoluteLocalLinkRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.ABSOLUTE_LINK]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             local = link.local
@@ -281,7 +281,7 @@ class _AbsoluteLocalLinkRule(_Rule):
                     ),
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 class _RepositoryEscapeRule(_Rule):
@@ -289,8 +289,8 @@ class _RepositoryEscapeRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.REPOSITORY_ESCAPE]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        return tuple(
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+        return [
             _link_diagnostic(
                 metadata=self.metadata,
                 link=link,
@@ -298,7 +298,7 @@ class _RepositoryEscapeRule(_Rule):
             )
             for link in context.policy_links
             if link.local is not None and link.local.outside_root
-        )
+        ]
 
 
 class _MissingLocalTargetRule(_Rule):
@@ -306,7 +306,7 @@ class _MissingLocalTargetRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.MISSING_TARGET]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
 
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
@@ -327,7 +327,7 @@ class _MissingLocalTargetRule(_Rule):
                     message=f"local {noun} target does not exist: {local.decoded_path}",
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 class _LocalTargetCaseRule(_Rule):
@@ -335,7 +335,7 @@ class _LocalTargetCaseRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.TARGET_CASE]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
 
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
@@ -352,7 +352,7 @@ class _LocalTargetCaseRule(_Rule):
                     fix_description="rewrite the destination with exact on-disk path case",
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 class _NonDurableLocalTargetRule(_Rule):
@@ -360,7 +360,7 @@ class _NonDurableLocalTargetRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.NON_DURABLE_TARGET]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
 
         policy = _durability.TargetDurabilityPolicy.from_repository(
             root=context.root,
@@ -395,7 +395,7 @@ class _NonDurableLocalTargetRule(_Rule):
                     ),
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 class _DirectoryTrailingSlashRule(_Rule):
@@ -403,8 +403,8 @@ class _DirectoryTrailingSlashRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.DIRECTORY_SLASH]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
-        return tuple(
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
+        return [
             _link_diagnostic(
                 metadata=self.metadata,
                 link=link,
@@ -414,7 +414,7 @@ class _DirectoryTrailingSlashRule(_Rule):
             )
             for link in context.policy_links
             if link.local is not None and link.local.directory_trailing_slash
-        )
+        ]
 
 
 class _MissingGraphRootRule(_Rule):
@@ -422,11 +422,11 @@ class _MissingGraphRootRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.MISSING_ROOT]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
         if context.graph is None or context.graph.roots:
-            return ()
+            return []
         roots = ", ".join(context.config.orphans.roots) or "(none)"
-        return (
+        return [
             _models.Diagnostic(
                 rule_id=self.metadata.rule_id,
                 message="orphan checking is enabled, but no configured documentation root exists",
@@ -435,8 +435,8 @@ class _MissingGraphRootRule(_Rule):
                     "Reachability requires an eligible entry document. Check orphans.roots "
                     f"and exclusions. Configured roots: {roots}"
                 ),
-            ),
-        )
+            )
+        ]
 
 
 class _OrphanDocumentRule(_Rule):
@@ -444,9 +444,9 @@ class _OrphanDocumentRule(_Rule):
 
     metadata = RULES_BY_ID[_models.RuleId.ORPHAN]
 
-    def _evaluate(self, context: RuleContext) -> tuple[_models.Diagnostic, ...]:
+    def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
         if context.graph is None or not context.graph.roots:
-            return ()
+            return []
 
         diagnostics: list[_models.Diagnostic] = []
         for document in sorted(
@@ -468,7 +468,7 @@ class _OrphanDocumentRule(_Rule):
                     hint="Link the document into the graph or add a narrow structured exception.",
                 )
             )
-        return tuple(diagnostics)
+        return diagnostics
 
 
 BUILTIN_RULES: tuple[_Rule, ...] = (

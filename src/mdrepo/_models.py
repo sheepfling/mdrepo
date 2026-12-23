@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -111,13 +112,15 @@ class Diagnostic:
             raise ValueError("a suppressed diagnostic cannot carry an automatic fix")
 
     def with_severity(self, severity: Severity) -> Diagnostic:
-        """Return a copy with a configured severity override."""
+        """Reuse this finding unless the configured severity changes."""
 
-        return replace(self, severity=severity)
+        return self if severity is self.severity else replace(self, severity=severity)
 
     def suppressed(self, exception_id: str) -> Diagnostic:
         """Return a copy marked as suppressed by one named exception."""
 
+        if self.suppressed_by == exception_id:
+            return self
         return replace(self, suppressed_by=exception_id, fix=None)
 
 
@@ -152,16 +155,14 @@ class Document:
     reference_definitions: tuple[LinkOccurrence, ...]
 
     @property
-    def policy_occurrences(self) -> tuple[LinkOccurrence, ...]:
+    def policy_occurrences(self) -> Iterator[LinkOccurrence]:
         """Return destinations that own editable policy text.
 
         Reference uses inherit their destination from a definition. The definition is checked once
         instead of reporting the same problem at every use site.
         """
 
-        direct = tuple(
-            occurrence
-            for occurrence in self.links
-            if occurrence.source_kind is not LinkSourceKind.REFERENCE_USE
-        )
-        return direct + self.reference_definitions
+        for occurrence in self.links:
+            if occurrence.source_kind is not LinkSourceKind.REFERENCE_USE:
+                yield occurrence
+        yield from self.reference_definitions

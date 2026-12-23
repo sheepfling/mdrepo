@@ -16,7 +16,7 @@ def ci_commands(
     python: str = sys.executable,
     *,
     fix: bool = False,
-) -> tuple[tuple[str, ...], ...]:
+) -> list[tuple[str, ...]]:
     """Return the ordered, platform-independent commands used by CI."""
 
     ruff_check = (python, "-m", "ruff", "check")
@@ -56,7 +56,7 @@ def ci_commands(
             (python, "-m", "mdrepo", "check", "."),
         ]
     )
-    return tuple(commands)
+    return commands
 
 
 def run_command(command: Sequence[str]) -> int:

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
+from itertools import chain
 from pathlib import Path
 
 from mdrepo import _config, _exceptions, _files, _graph, _markdown, _models, _resolution, _rules
@@ -86,11 +87,8 @@ def run_repository(
         policy_links=tuple(policy_links),
         graph=graph,
     )
-    raw_diagnostics: list[_models.Diagnostic] = []
-    for rule in _rules.BUILTIN_RULES:
-        raw_diagnostics.extend(rule.check(context))
-
-    configured = tuple(
+    raw_diagnostics = chain.from_iterable(rule.check(context) for rule in _rules.BUILTIN_RULES)
+    configured = (
         diagnostic.with_severity(
             _rules.configured_severity(config=loaded_config.model, rule_id=diagnostic.rule_id)
         )
@@ -103,7 +101,7 @@ def run_repository(
         report_unused=selected_paths == project_paths,
     )
 
-    visible = _sort_diagnostics((*exception_result.visible, *exception_result.health))
+    visible = _sort_diagnostics(chain(exception_result.visible, exception_result.health))
     suppressed = _sort_diagnostics(exception_result.suppressed)
     return RunResult(
         root=root,
@@ -115,19 +113,32 @@ def run_repository(
     )
 
 
-def _deduplicate(diagnostics: Iterable[_models.Diagnostic]) -> tuple[_models.Diagnostic, ...]:
-    unique: dict[tuple[object, ...], _models.Diagnostic] = {}
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _DiagnosticKey:
+    """Finding identity independent of severity, presentation hints and proposed edits."""
+
+    rule_id: _models.RuleId
+    path: Path | None
+    line: int | None
+    column: int | None
+    target: str | None
+    message: str
+
+
+def _deduplicate(diagnostics: Iterable[_models.Diagnostic]) -> Iterator[_models.Diagnostic]:
+    seen: set[_DiagnosticKey] = set()
     for diagnostic in diagnostics:
-        key = (
-            diagnostic.rule_id,
-            diagnostic.path,
-            diagnostic.line,
-            diagnostic.column,
-            diagnostic.target,
-            diagnostic.message,
+        key = _DiagnosticKey(
+            rule_id=diagnostic.rule_id,
+            path=diagnostic.path,
+            line=diagnostic.line,
+            column=diagnostic.column,
+            target=diagnostic.target,
+            message=diagnostic.message,
         )
-        unique.setdefault(key, diagnostic)
-    return tuple(unique.values())
+        if key not in seen:
+            seen.add(key)
+            yield diagnostic
 
 
 def _sort_diagnostics(

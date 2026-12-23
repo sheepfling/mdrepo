@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 from pydantic import ValidationError
 
@@ -51,7 +51,7 @@ def test_documented_defaults_match_configuration_models() -> None:
 
 
 def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
-    examples: list[tuple[Path, dict[str, Any]]] = []
+    found = False
     for path in DOCUMENTATION_FILES:
         text = path.read_text(encoding="utf-8")
         for match in TOML_FENCE.finditer(text):
@@ -61,17 +61,14 @@ def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
             parsed = _compat.tomllib.loads(body)
             tool_table = parsed.get("tool")
             assert isinstance(tool_table, dict), path
-            typed_tool_table = cast(dict[str, Any], tool_table)
-            mdrepo_table = cast(dict[str, Any] | None, typed_tool_table.get("mdrepo"))
+            mdrepo_table = cast(dict[str, object], tool_table).get("mdrepo")
             assert isinstance(mdrepo_table, dict), path
-            examples.append((path, mdrepo_table))
-
-    assert examples
-    for path, mdrepo_table in examples:
-        try:
-            _config.ApplicationConfig.model_validate(mdrepo_table)
-        except ValidationError as error:
-            raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
+            try:
+                _config.ApplicationConfig.model_validate(mdrepo_table)
+            except ValidationError as error:
+                raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
+            found = True
+    assert found
 
 
 def test_rule_reference_matches_catalog_and_readme() -> None:

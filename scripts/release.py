@@ -6,6 +6,7 @@ import argparse
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from pathlib import Path
@@ -95,14 +96,14 @@ def _build_environment() -> dict[str, str]:
     return environment
 
 
-def main(argv: tuple[str, ...] = ()) -> int:
+def main(argv: Sequence[str] = ()) -> int:
     """Run one provider-neutral release operation."""
 
     parser = argparse.ArgumentParser(description="Build and validate mdrepo release artifacts.")
     subparsers = parser.add_subparsers(dest="command", required=True)
     build = subparsers.add_parser("build", help="Build and validate the release distributions.")
     build.add_argument("--output", type=Path, default=ROOT / "dist")
-    args = parser.parse_args(list(argv))
+    args = parser.parse_args(argv)
 
     try:
         if args.command == "build":
@@ -114,4 +115,4 @@ def main(argv: tuple[str, ...] = ()) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(tuple(sys.argv[1:])))
+    raise SystemExit(main(sys.argv[1:]))

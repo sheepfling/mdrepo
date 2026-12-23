@@ -125,3 +125,20 @@ def test_string_enum_values_format_as_strings() -> None:
     assert _models.Severity.ERROR == "error"
     assert str(_models.Severity.ERROR) == "error"
     assert f"{_models.OutputFormat.JSON}" == "json"
+
+
+def test_internal_records_use_named_fields() -> None:
+    # The public os.walk-compatible adapter is an intentional protocol boundary.
+    for path in _PACKAGE.rglob("_*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Subscript) or not isinstance(node.slice, ast.Tuple):
+                continue
+            if not isinstance(node.value, ast.Name) or node.value.id != "tuple":
+                continue
+            elements = node.slice.elts
+            assert (
+                len(elements) == 2
+                and isinstance(elements[1], ast.Constant)
+                and (elements[1].value is Ellipsis)
+            ), f"{path.name}:{node.lineno} use named fields for {ast.unparse(node)}"

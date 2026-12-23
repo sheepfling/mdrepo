@@ -63,9 +63,8 @@ def collect_project_markdown(*, root: Path, config: _config.ApplicationConfig) -
         raise FileDiscoveryError(
             f"unable to inspect repository files under {root}: {error}"
         ) from error
-    return tuple(
-        sorted(collected, key=lambda candidate_path: candidate_path.relative_to(root).as_posix())
-    )
+    collected.sort(key=lambda candidate_path: candidate_path.relative_to(root).as_posix())
+    return tuple(collected)
 
 
 def resolve_input(*, root: Path, raw_path: str) -> Path:

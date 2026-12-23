@@ -1,6 +1,7 @@
 """Configuration normalization and override edge cases."""
 
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -9,19 +10,22 @@ from mdrepo import _config, _models, _overrides
 
 
 @pytest.mark.parametrize(
-    ("expression", "expected"),
+    ("expression", "key", "value"),
     [
-        ("links.check_case=false", ("links.check_case", False)),
-        ('rules.select=["MDR001", "MDR002"]', ("rules.select", ["MDR001", "MDR002"])),
-        ("message=raw value", ("message", "raw value")),
-        ("empty=", ("empty", "")),
+        ("links.check_case=false", "links.check_case", False),
+        ('rules.select=["MDR001", "MDR002"]', "rules.select", ["MDR001", "MDR002"]),
+        ("message=raw value", "message", "raw value"),
+        ("empty=", "empty", ""),
     ],
 )
 def test_parse_override_accepts_typed_and_fallback_values(
     expression: str,
-    expected: tuple[str, object],
+    key: str,
+    value: object,
 ) -> None:
-    assert _overrides.parse_override(expression) == expected
+    override = _overrides.parse_override(expression)
+    assert override.key == key
+    assert override.value == value
 
 
 @pytest.mark.parametrize("expression", ("missing", "=value", "   =value"))
@@ -42,11 +46,11 @@ def test_set_dotted_value_normalizes_underscores_and_rejects_scalar_parents() ->
         _overrides.set_dotted_value({}, "rules..select", [])
 
 
-def test_deep_merge_copies_nested_values_and_replaces_lists() -> None:
-    base = {"links": {"check-case": True, "extensions": ["md"]}}
+def test_merge_combines_nested_tables_and_replaces_lists() -> None:
+    merged: dict[str, object] = {"links": {"check-case": True, "extensions": ["md"]}}
     overlay = {"links": {"require-posix": False, "extensions": ["markdown"]}}
 
-    merged = _overrides.deep_merge(base, overlay)
+    _overrides.merge_into(merged, overlay)
     assert merged == {
         "links": {
             "check-case": True,
@@ -54,7 +58,24 @@ def test_deep_merge_copies_nested_values_and_replaces_lists() -> None:
             "extensions": ["markdown"],
         }
     }
-    assert base == {"links": {"check-case": True, "extensions": ["md"]}}
+
+
+def test_overrides_are_isolated_between_loads(tmp_path: Path) -> None:
+    (tmp_path / "mdrepo.toml").write_text('[rules]\nselect = ["MDR004"]\n', encoding="utf-8")
+    first = _config.load_configuration(
+        cwd=tmp_path,
+        root_override=tmp_path,
+        config_paths=(),
+        overrides=['rules.select=["MDR005"]'],
+    )
+    second = _config.load_configuration(
+        cwd=tmp_path,
+        root_override=tmp_path,
+        config_paths=(),
+        overrides=(),
+    )
+    assert first.model.rules.select == (_models.RuleId.TARGET_CASE,)
+    assert second.model.rules.select == (_models.RuleId.MISSING_TARGET,)
 
 
 def test_application_config_normalizes_rules_extensions_and_exceptions() -> None:

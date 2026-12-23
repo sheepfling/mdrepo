@@ -27,7 +27,8 @@ def write_doctor(
 ) -> None:
     """Report actual scope and effective policy without parsing Markdown."""
 
-    root, config = loaded.root, loaded.model
+    root = loaded.root
+    config = loaded.model
     path = root if requested is None else _files.resolve_input(root=root, raw_path=requested)
     project = _files.collect_project_markdown(root=root, config=config)
     eligible = _graph.eligible_paths(root=root, paths=project)
@@ -96,10 +97,11 @@ def write_doctor(
             "No eligible graph root. For reachability, set orphans.roots to an included page.\n"
         )
     stream.write(f"Failure threshold: {config.fail_on.value}\n")
-    for rule_id, label in (
-        (_models.RuleId.MISSING_TARGET, "Missing targets"),
-        (_models.RuleId.ORPHAN, "Reachability"),
-    ):
+    labels = {
+        _models.RuleId.MISSING_TARGET: "Missing targets",
+        _models.RuleId.ORPHAN: "Reachability",
+    }
+    for rule_id, label in labels.items():
         state = f"disabled ({disabled[rule_id]})" if rule_id in disabled else "enabled"
         stream.write(f"{label} ({rule_id}): {state}\n")
     if selected:
