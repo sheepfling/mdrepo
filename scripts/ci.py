@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from scripts._environment import PYTHON_ROOTS, ROOT, ci_environment
 
 
 def ci_commands(
@@ -24,22 +22,21 @@ def ci_commands(
     rumdl = (python, "-m", "scripts.check_rumdl")
     mdrepo_fix = (python, "-m", "mdrepo", "fix", ".")
 
-    python_paths = ("src", "scripts", "tests")
     commands: list[tuple[str, ...]] = [
-        (python, "-m", "compileall", "-q", *python_paths),
+        (python, "-m", "compileall", "-q", *PYTHON_ROOTS),
     ]
     if fix:
         commands.extend(
             [
-                (*ruff_check, "--fix", *python_paths),
-                ruff_format + python_paths,
+                (*ruff_check, "--fix", *PYTHON_ROOTS),
+                ruff_format + PYTHON_ROOTS,
                 (*rumdl, "--fix"),
                 mdrepo_fix,
             ]
         )
     commands.extend(
         [
-            ruff_check + python_paths,
+            ruff_check + PYTHON_ROOTS,
             (python, "-m", "scripts.check_format"),
             (
                 python,
@@ -62,16 +59,8 @@ def ci_commands(
 def run_command(command: Sequence[str]) -> int:
     """Run one CI command from the repository root and return its exit code."""
 
-    environment = os.environ.copy()
-    environment["PRE_COMMIT_HOME"] = str(ROOT / ".pre-commit-cache")
-    python_path = Path(command[0])
-    if python_path.is_absolute():
-        existing_path = environment.get("PATH")
-        environment["PATH"] = os.pathsep.join(
-            path for path in (str(python_path.parent), existing_path) if path
-        )
     try:
-        completed = subprocess.run(command, cwd=ROOT, env=environment, check=False)
+        completed = subprocess.run(command, cwd=ROOT, env=ci_environment(command[0]), check=False)
     except OSError as error:
         print(f"CI command could not start: {' '.join(command)}: {error}", file=sys.stderr)
         return 1

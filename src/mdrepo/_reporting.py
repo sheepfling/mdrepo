@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
-from typing import Protocol, TypedDict
+from collections.abc import Iterable, Mapping
+from types import MappingProxyType
+from typing import Final, Protocol, TypedDict
 
 from mdrepo._models import Diagnostic, OutputFormat, RuleId, Severity
 
-_SEVERITY_RANK = {
-    Severity.INFO: 0,
-    Severity.WARNING: 1,
-    Severity.ERROR: 2,
-}
+_SEVERITY_RANK: Final[Mapping[Severity, int]] = MappingProxyType(
+    {severity: rank for rank, severity in enumerate(Severity)}
+)
 
 
 class TextWriter(Protocol):

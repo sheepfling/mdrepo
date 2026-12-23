@@ -4,27 +4,30 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 
 from pydantic import ValidationError
 
 from mdrepo._compat import tomllib
 from mdrepo._config import ApplicationConfig
 from mdrepo._rules import RULE_METADATA
+from scripts._environment import ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTATION_FILES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))
-VERSION_PIN = re.compile(r"mdrepo==([0-9][^\s\"'`,)]*)")
-TOML_FENCE = re.compile(r"```toml\n(?P<body>.*?)```", re.DOTALL)
-EXAMPLE_MARKER = "# mdrepo-doc-example"
+_DOCUMENTATION_FILES: Final[tuple[Path, ...]] = (
+    ROOT / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+)
+_VERSION_PIN: Final[re.Pattern[str]] = re.compile(r"mdrepo==([0-9][^\s\"'`,)]*)")
+TOML_FENCE: Final[re.Pattern[str]] = re.compile(r"```toml\n(?P<body>.*?)```", re.DOTALL)
+_EXAMPLE_MARKER: Final[str] = "# mdrepo-doc-example"
 
 
 def _documentation_text() -> str:
-    return "\n".join(path.read_text(encoding="utf-8") for path in DOCUMENTATION_FILES)
+    return "\n".join(path.read_text(encoding="utf-8") for path in _DOCUMENTATION_FILES)
 
 
 def test_documented_release_pins_are_consistent() -> None:
-    pins = VERSION_PIN.findall(_documentation_text())
+    pins = _VERSION_PIN.findall(_documentation_text())
 
     assert pins
     assert len(set(pins)) == 1
@@ -54,11 +57,11 @@ def test_documented_defaults_match_configuration_models() -> None:
 
 def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
     found = False
-    for path in DOCUMENTATION_FILES:
+    for path in _DOCUMENTATION_FILES:
         text = path.read_text(encoding="utf-8")
         for match in TOML_FENCE.finditer(text):
             body = match.group("body")
-            if EXAMPLE_MARKER not in body:
+            if _EXAMPLE_MARKER not in body:
                 continue
             parsed = tomllib.loads(body)
             tool_table = parsed.get("tool")

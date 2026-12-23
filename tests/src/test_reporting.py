@@ -4,7 +4,7 @@ from io import StringIO
 from pathlib import Path
 
 from mdrepo._models import Diagnostic, OutputFormat, RuleId, Severity
-from mdrepo._reporting import write_diagnostics
+from mdrepo._reporting import should_fail, write_diagnostics
 
 
 def test_text_output_escapes_control_characters() -> None:
@@ -57,3 +57,16 @@ def test_only_changed_diagnostics_are_reconstructed() -> None:
     assert suppressed.suppressed("known") is suppressed
     assert suppressed.suppressed_by == "known"
     assert warning.suppressed_by is None
+
+
+def test_failure_thresholds_use_ascending_severity() -> None:
+    levels = (Severity.INFO, Severity.WARNING, Severity.ERROR)
+    for rank, level in enumerate(levels):
+        finding = Diagnostic(
+            rule_id=RuleId.MISSING_TARGET,
+            severity=level,
+            message="missing file",
+            path=Path("README.md"),
+        )
+        for minimum, threshold in enumerate(levels):
+            assert should_fail(diagnostics=[finding], threshold=threshold) is (rank >= minimum)

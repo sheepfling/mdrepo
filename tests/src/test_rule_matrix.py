@@ -1,5 +1,9 @@
 """Direct rule behavior for the repository-policy contract."""
 
+from dataclasses import FrozenInstanceError, fields
+from types import MappingProxyType
+from typing import Final
+
 import pytest
 
 from mdrepo._config import ApplicationConfig
@@ -7,10 +11,10 @@ from mdrepo._graph import DocumentGraph
 from mdrepo._markdown import MarkdownParser
 from mdrepo._models import LinkKind, LinkOccurrence, LinkSourceKind, RuleId
 from mdrepo._resolution import resolve_local_target
-from mdrepo._rules import BUILTIN_RULES, RULE_METADATA, PolicyLink, RuleContext
+from mdrepo._rules import BUILTIN_RULES, RULE_METADATA, RULES_BY_ID, PolicyLink, RuleContext
 from tests.support import RepositoryBuilder
 
-_RULES = {rule.metadata.rule_id: rule for rule in BUILTIN_RULES}
+_RULES: Final = MappingProxyType({rule.metadata.rule_id: rule for rule in BUILTIN_RULES})
 
 
 def test_catalog_covers_each_rule_once_in_id_order() -> None:
@@ -19,6 +23,15 @@ def test_catalog_covers_each_rule_once_in_id_order() -> None:
         RuleId.EXPIRED_EXCEPTION,
         RuleId.UNUSED_EXCEPTION,
     }
+
+
+def test_shared_checks_are_bound_to_read_only_catalog_entries() -> None:
+    assert isinstance(RULES_BY_ID, MappingProxyType)
+    for rule in BUILTIN_RULES:
+        assert rule.metadata is RULES_BY_ID[rule.metadata.rule_id]
+        for field in fields(rule):
+            with pytest.raises(FrozenInstanceError):
+                setattr(rule, field.name, getattr(rule, field.name))
 
 
 def _context(

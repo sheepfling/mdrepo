@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from mdrepo._compat import tomllib
-from tests.scripts.test_documentation_contracts import ROOT, TOML_FENCE
+from scripts._environment import ROOT
+from tests.scripts.test_documentation_contracts import TOML_FENCE
 
 
 @pytest.mark.parametrize(

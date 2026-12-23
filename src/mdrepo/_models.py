@@ -35,6 +35,7 @@ class RuleId(StrEnum):
 class Severity(StrEnum):
     """Diagnostic severity."""
 
+    # Declaration order sets the ascending failure thresholds.
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"

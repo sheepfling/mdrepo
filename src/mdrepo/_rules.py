@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from types import MappingProxyType
+from typing import Final
 
 from mdrepo._config import ApplicationConfig
 from mdrepo._durability import TargetDurabilityPolicy
@@ -34,7 +35,7 @@ def _orphan_blocker(config: ApplicationConfig) -> str | None:
     return None if config.orphans.enabled else "orphans.enabled=false"
 
 
-RULE_METADATA: tuple[_RuleMetadata, ...] = (
+RULE_METADATA: Final[tuple[_RuleMetadata, ...]] = (
     _RuleMetadata(
         rule_id=RuleId.NON_POSIX_LINK,
         name="non-posix-local-link",
@@ -174,9 +175,9 @@ RULE_METADATA: tuple[_RuleMetadata, ...] = (
         ),
     ),
 )
-RULES_BY_ID: Mapping[RuleId, _RuleMetadata] = {
-    metadata.rule_id: metadata for metadata in RULE_METADATA
-}
+RULES_BY_ID: Final[Mapping[RuleId, _RuleMetadata]] = MappingProxyType(
+    {metadata.rule_id: metadata for metadata in RULE_METADATA}
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -204,8 +205,9 @@ class RuleContext:
     graph: DocumentGraph | None
 
 
-class _Rule(Protocol):
-    """Small future-compatible seam for repository rules."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Rule(ABC):
+    """Bind a stateless check to its immutable catalog entry."""
 
     metadata: _RuleMetadata
 
@@ -222,8 +224,6 @@ class _Rule(Protocol):
 
 class _NonPosixLocalLinkRule(_Rule):
     """MDR001 implementation."""
-
-    metadata = RULES_BY_ID[RuleId.NON_POSIX_LINK]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []
@@ -244,8 +244,6 @@ class _NonPosixLocalLinkRule(_Rule):
 
 class _AbsoluteLocalLinkRule(_Rule):
     """MDR002 implementation."""
-
-    metadata = RULES_BY_ID[RuleId.ABSOLUTE_LINK]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []
@@ -291,8 +289,6 @@ class _AbsoluteLocalLinkRule(_Rule):
 class _RepositoryEscapeRule(_Rule):
     """MDR003 implementation."""
 
-    metadata = RULES_BY_ID[RuleId.REPOSITORY_ESCAPE]
-
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         return [
             _link_diagnostic(
@@ -307,8 +303,6 @@ class _RepositoryEscapeRule(_Rule):
 
 class _MissingLocalTargetRule(_Rule):
     """MDR004 implementation, disabled by default because rumdl already covers this area."""
-
-    metadata = RULES_BY_ID[RuleId.MISSING_TARGET]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []
@@ -336,8 +330,6 @@ class _MissingLocalTargetRule(_Rule):
 class _LocalTargetCaseRule(_Rule):
     """MDR005 implementation."""
 
-    metadata = RULES_BY_ID[RuleId.TARGET_CASE]
-
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         diagnostics: list[Diagnostic] = []
         for link in context.policy_links:
@@ -359,8 +351,6 @@ class _LocalTargetCaseRule(_Rule):
 
 class _NonDurableLocalTargetRule(_Rule):
     """MDR006 implementation."""
-
-    metadata = RULES_BY_ID[RuleId.NON_DURABLE_TARGET]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         policy = TargetDurabilityPolicy.from_repository(
@@ -402,8 +392,6 @@ class _NonDurableLocalTargetRule(_Rule):
 class _DirectoryTrailingSlashRule(_Rule):
     """MDR007 implementation."""
 
-    metadata = RULES_BY_ID[RuleId.DIRECTORY_SLASH]
-
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         return [
             _link_diagnostic(
@@ -420,8 +408,6 @@ class _DirectoryTrailingSlashRule(_Rule):
 
 class _MissingGraphRootRule(_Rule):
     """MDR100 implementation."""
-
-    metadata = RULES_BY_ID[RuleId.MISSING_ROOT]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         if context.graph is None or context.graph.roots:
@@ -442,8 +428,6 @@ class _MissingGraphRootRule(_Rule):
 
 class _OrphanDocumentRule(_Rule):
     """MDR101 implementation."""
-
-    metadata = RULES_BY_ID[RuleId.ORPHAN]
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         if context.graph is None or not context.graph.roots:
@@ -472,16 +456,16 @@ class _OrphanDocumentRule(_Rule):
         return diagnostics
 
 
-BUILTIN_RULES: tuple[_Rule, ...] = (
-    _NonPosixLocalLinkRule(),
-    _AbsoluteLocalLinkRule(),
-    _RepositoryEscapeRule(),
-    _MissingLocalTargetRule(),
-    _LocalTargetCaseRule(),
-    _NonDurableLocalTargetRule(),
-    _DirectoryTrailingSlashRule(),
-    _MissingGraphRootRule(),
-    _OrphanDocumentRule(),
+BUILTIN_RULES: Final[tuple[_Rule, ...]] = (
+    _NonPosixLocalLinkRule(metadata=RULES_BY_ID[RuleId.NON_POSIX_LINK]),
+    _AbsoluteLocalLinkRule(metadata=RULES_BY_ID[RuleId.ABSOLUTE_LINK]),
+    _RepositoryEscapeRule(metadata=RULES_BY_ID[RuleId.REPOSITORY_ESCAPE]),
+    _MissingLocalTargetRule(metadata=RULES_BY_ID[RuleId.MISSING_TARGET]),
+    _LocalTargetCaseRule(metadata=RULES_BY_ID[RuleId.TARGET_CASE]),
+    _NonDurableLocalTargetRule(metadata=RULES_BY_ID[RuleId.NON_DURABLE_TARGET]),
+    _DirectoryTrailingSlashRule(metadata=RULES_BY_ID[RuleId.DIRECTORY_SLASH]),
+    _MissingGraphRootRule(metadata=RULES_BY_ID[RuleId.MISSING_ROOT]),
+    _OrphanDocumentRule(metadata=RULES_BY_ID[RuleId.ORPHAN]),
 )
 
 

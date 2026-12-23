@@ -2,13 +2,15 @@
 
 import json
 from pathlib import Path
+from typing import Final
 
 import pytest
 
 from mdrepo._cli import main
 from mdrepo._compat import NotRequired, TypedDict
+from scripts._environment import ROOT
 
-CASES = Path(__file__).resolve().parents[2] / "docs/sdc/cases.jsonl"
+_CASES: Final[Path] = ROOT / "docs/sdc/cases.jsonl"
 
 
 class Case(TypedDict):
@@ -21,7 +23,7 @@ class Case(TypedDict):
 
 
 def _cases() -> list[Case]:
-    lines = CASES.read_text(encoding="utf-8").splitlines()
+    lines = _CASES.read_text(encoding="utf-8").splitlines()
     cases: list[Case] = [json.loads(line) for line in lines]
     assert cases and len({case["id"] for case in cases}) == len(cases)
     return cases

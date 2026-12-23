@@ -5,7 +5,7 @@ import inspect
 from collections.abc import Iterator
 from pathlib import Path
 from pkgutil import iter_modules
-from typing import cast, get_args, get_origin, get_type_hints
+from typing import Final, cast, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
 import gitignore_walk
@@ -14,7 +14,7 @@ import mdrepo
 from mdrepo import gitignore
 from mdrepo._models import OutputFormat, Severity
 
-_PACKAGE = Path(mdrepo.__file__).parent
+_PACKAGE: Final[Path] = Path(mdrepo.__file__).parent
 
 
 def test_only_gitignore_is_a_public_submodule() -> None:

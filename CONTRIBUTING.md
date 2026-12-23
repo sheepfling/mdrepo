@@ -28,6 +28,9 @@ between deliberate upgrades.
   span. Suppression must remove any proposed edit.
 - For validated configuration follow [`_ConfigModel`](src/mdrepo/_config.py). Exercise
   model construction and the CLI with valid input, malformed input and defaults.
+- Review [environment inputs and shared state](docs/design.md#environment-and-shared-state).
+  Test missing, empty and overridden values with synthetic data. Check that diagnostics
+  omit secrets and child process overrides leave the parent environment unchanged.
 
 ## Review dependencies and types
 
@@ -71,7 +74,8 @@ pushing. Use the supported minimum when checking compatibility.
 | Change                                  | Focused check                                                                                 |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Python API                              | `python -m pytest -q tests/src/test_package_surface.py`                                       |
-| Module dependencies                     | `python -m pytest -q tests/src/test_architecture.py`                                          |
+| Module dependencies and constants       | `python -m pytest -q tests/src/test_architecture.py`                                          |
+| Tool environments and release tags      | `python -m pytest -q tests/scripts/test_ci.py tests/scripts/test_release.py`                  |
 | Installed wheel consumer                | `python -m scripts.check_build`                                                               |
 | Signatures and public type completeness | `python -m scripts.check_pyright`                                                             |
 | Rule selection and configuration        | `python -m pytest -q tests/src/test_effective_rules.py tests/src/test_config_edges.py`        |

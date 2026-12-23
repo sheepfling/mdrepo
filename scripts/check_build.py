@@ -13,14 +13,15 @@ from shutil import copyfile, copytree, ignore_patterns
 from tempfile import TemporaryDirectory
 
 import mdrepo
-
-ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_NAME = mdrepo.__name__
-SCM_VERSION_ENV = f"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_{PACKAGE_NAME.upper()}"
+from scripts._environment import ROOT, build_environment
 
 
 def main() -> int:
     """Verify both wheel and source-distribution packaging."""
+
+    version = None
+    with suppress(PackageNotFoundError):
+        version = package_version(mdrepo.__name__)
 
     ignored = ignore_patterns(
         ".git",
@@ -56,7 +57,7 @@ def main() -> int:
                 output,
             ],
             cwd=source,
-            env=_build_environment(),
+            env=build_environment(version),
             check=False,
         )
         if build_result.returncode:
@@ -98,15 +99,6 @@ def _check_consumer(*, wheel: Path, directory: Path) -> int:
         if result.returncode:
             return result.returncode
     return 0
-
-
-def _build_environment() -> dict[str, str]:
-    """Pass the installed SCM-resolved version into a metadata-free source copy."""
-
-    environment = os.environ.copy()
-    with suppress(PackageNotFoundError):
-        environment[SCM_VERSION_ENV] = package_version(PACKAGE_NAME)
-    return environment
 
 
 if __name__ == "__main__":

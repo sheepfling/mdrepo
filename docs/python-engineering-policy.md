@@ -150,6 +150,30 @@ lazy from scipy.optimize import minimize
 Verify correctness with both eager and deferred loading, including initialization side
 effects and the timing of import failures.
 
+### Environment variables and configuration
+
+- Declare environment inputs together in a discoverable configuration module or schema.
+  Give names, defaults, parsing, validation and precedence one authoritative definition.
+  A Pydantic Settings model can serve as that declaration without parallel constants.
+- When callers need a variable name, expose it as a typed symbolic constant through a
+  supported import path. Keep the name separate from the value it selects.
+- Resolve and validate settings at application boundaries. Pass typed configuration or
+  individual validated values to consumers. Avoid import-time snapshots and scattered
+  `os.getenv()` or `os.environ` reads.
+- Protect resolved secrets. Limit access to consumers that need them. Keep them out of
+  logs, representations, validation errors, diagnostics and serialized configuration.
+
+### Module-level constants and state
+
+- Keep module-level values private and immutable by default. Use `_UPPER_CASE` for private
+  constants and `UPPER_CASE` for intentional exports. Include public constants in `__all__`.
+- Annotate constants with `Final` and a meaningful type. For example, use
+  `_DEFAULT_PORT: Final[int] = 8080`. `Final` checks reassignment statically. Use immutable
+  collections when contents must stay stable and check for mutable elements or backing stores.
+- Prefer state owned by a call or application instance. Mutable globals, caches, registries
+  and singletons require a concrete justification. Document ownership, lifetime and how
+  mutation is kept safe across calls, tests and concurrent use.
+
 ## 5. Static typing
 
 - Fully annotate parameters, return values, model fields and public attributes. Infer
@@ -331,6 +355,9 @@ causes when translating exceptions and avoid unnecessary wrappers.
 - Treat incompatible changes to supported import paths, signatures, types, input acceptance,
   output guarantees, record fields, positional order, dictionary keys, validation, defaults,
   requiredness, exception contracts and serialization as breaking changes.
+- Document supported environment names, accepted values, missing and empty value behavior,
+  defaults and precedence. Incompatible changes to these contracts, public constants or
+  observable state guarantees such as lifetime and mutability are breaking changes.
 - Preserve supported contracts. Incidental implementation details may change. Isolate and
   document required compatibility mechanisms and policy exceptions. Reassess them when
   their original constraints disappear.
@@ -343,6 +370,10 @@ Before accepting an implementation, verify that the following statements hold.
   type has one owner and a supported import path to that definition.
 - Dependencies are directional and visible. Imports are concise, retained namespaces
   add meaning and import workarounds do not conceal architectural defects.
+- Environment inputs have one discoverable declaration. Typed settings are resolved at
+  boundaries, secrets stay protected and tests cover precedence and missing values.
+- Constants have intentional visibility and precise `Final` types. Stable collections resist
+  mutation. Any shared state has a justified owner, lifetime and isolation strategy.
 - Inputs require only necessary capabilities. Outputs preserve intentional guarantees.
 - Domain invariants, named records and valid outcomes survive processing until serialization.
 - Collection conversions, copying, immutability, reflection and abstractions have a concrete purpose.

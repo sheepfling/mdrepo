@@ -1,13 +1,21 @@
 """Contracts for the local CI runner and packaging validation script."""
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from subprocess import CompletedProcess
-from typing import cast
 
 import pytest
 
+import mdrepo
 from scripts import check_build, ci
+from scripts._environment import (
+    ROOT,
+    SCM_VERSION_ENV,
+    build_environment,
+    ci_environment,
+    probe_environment,
+)
 from tests.constants import COVERAGE_ARGUMENT, MODULE_COMMAND, PYTEST_COMMAND
 
 
@@ -68,10 +76,12 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
     consumer_exit: int,
 ) -> None:
     commands: list[list[str]] = []
-    environments: list[dict[str, str]] = []
+    versions: list[str] = []
 
     def fake_run(
         command: list[str],
+        *,
+        env: dict[str, str] | None = None,
         **kwargs: object,
     ) -> CompletedProcess[str]:
         commands.append(command)
@@ -80,13 +90,11 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
             output.mkdir()
             (output / "mdrepo-test.whl").touch()
         if command[1] == "-I":
-            assert kwargs["cwd"] != check_build.ROOT
+            assert kwargs["cwd"] != ROOT
         if command[1] == "-I" and command[-1].endswith("wheel_consumer.py") and "-m" not in command:
             return CompletedProcess(command, consumer_exit)
-        environment = kwargs.get("env")
-        if environment is not None:
-            assert isinstance(environment, dict)
-            environments.append(cast(dict[str, str], environment))
+        if env is not None:
+            versions.append(env[SCM_VERSION_ENV])
         return CompletedProcess(command, 0)
 
     monkeypatch.setattr(check_build.subprocess, "run", fake_run)
@@ -95,9 +103,7 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
     assert commands[0][1:4] == ["-m", "build", "--sdist"]
     assert "--wheel" in commands[0]
     assert commands[1][1:4] == ["-m", "twine", "check"]
-    assert environments[0][check_build.SCM_VERSION_ENV] == check_build.package_version(
-        check_build.PACKAGE_NAME
-    )
+    assert versions == [check_build.package_version(mdrepo.__name__)]
     assert commands[2][1:4] == ["-I", "-m", "venv"]
     install = commands[3]
     assert "install" in install and install[-1].endswith("mdrepo-test.whl")
@@ -107,3 +113,27 @@ def test_build_check_installs_and_checks_the_wheel_outside_the_checkout(
         assert len(commands) == 5
     else:
         assert commands[5][-3:] == ["--pythonpath", install[0], commands[4][-1]]
+
+
+def test_child_environments_keep_overrides_local(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    parent = {
+        "PATH": "system-tools",
+        "PRE_COMMIT_HOME": "user-cache",
+        "PYLAUNCHER_ALLOW_INSTALL": "1",
+        "PYLAUNCHER_ALWAYS_INSTALL": "1",
+        SCM_VERSION_ENV: "parent",
+    }
+    monkeypatch.setattr(os, "environ", parent.copy())
+    ci_child = ci_environment(str(tmp_path / "python"))
+    assert ci_child["PATH"] == os.pathsep.join((str(tmp_path), "system-tools"))
+    assert ci_child["PRE_COMMIT_HOME"] == str(ROOT / ".pre-commit-cache")
+    assert ci_environment("python")["PATH"] == "system-tools"
+    probe = probe_environment()
+    assert "PYLAUNCHER_ALLOW_INSTALL" not in probe
+    assert "PYLAUNCHER_ALWAYS_INSTALL" not in probe
+    assert probe["PATH"] == "system-tools"
+    assert build_environment("1.2.3")[SCM_VERSION_ENV] == "1.2.3"
+    assert build_environment(None) == parent
+    assert os.environ == parent

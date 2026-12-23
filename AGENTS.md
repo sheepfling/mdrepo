@@ -18,6 +18,10 @@ Before implementing or reviewing a change, read the
 - Keep [dependencies](docs/design.md#module-dependencies) acyclic. Import at module
   scope. Fix dependency direction before considering a local import or a
   `TYPE_CHECKING` guard. Document any permitted exception.
+- Resolve [environment settings](docs/python-engineering-policy.md#environment-variables-and-configuration)
+  at the boundary. Keep secrets out of output and review
+  [module state](docs/python-engineering-policy.md#module-level-constants-and-state)
+  for accidental sharing across runs.
 - Use named construction and attribute access for records. Keep collections in
   their natural form. Justify conversions and copies by a contract or ownership need.
 - Parse rule IDs once. Keep feature settings with rule metadata and use the same

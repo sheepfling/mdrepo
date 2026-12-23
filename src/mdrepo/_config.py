@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from itertools import chain
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Final, cast
 
 from pydantic import (
     BaseModel,
@@ -23,8 +23,8 @@ from mdrepo._compat import Self, tomllib
 from mdrepo._models import OutputFormat, RuleId, Severity
 from mdrepo._overrides import merge_into, parse_override, set_dotted_value
 
-_CONFIG_FILENAMES = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
-_DEFAULT_EXCLUDE_PATTERNS = (
+_CONFIG_FILENAMES: Final[tuple[str, ...]] = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
+_DEFAULT_EXCLUDE_PATTERNS: Final[tuple[str, ...]] = (
     "**/.git/**",
     "**/.venv*/**",
     "**/__pycache__/**",

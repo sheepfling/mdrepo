@@ -1,12 +1,13 @@
-"""Check first-party import direction, including conditional and annotation-only imports."""
+"""Check first-party dependency direction and module-level constants."""
 
 import ast
 from collections.abc import Container, Iterator
 from graphlib import TopologicalSorter
 from importlib.util import resolve_name
 from pathlib import Path
+from typing import Final
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 
 
 def _imports(tree: ast.Module, *, package: str, modules: Container[str]) -> Iterator[str]:
@@ -43,12 +44,35 @@ if TYPE_CHECKING:
     assert set(_imports(tree, package="mdrepo._feature", modules=modules)) == modules
 
 
-def test_first_party_dependencies_are_acyclic_and_point_inward() -> None:
+def _modules() -> dict[str, Path]:
     modules: dict[str, Path] = {}
     for folder in (_ROOT / "src/mdrepo", _ROOT / "scripts"):
         for path in folder.rglob("*.py"):
             name = ".".join(path.relative_to(folder.parent).with_suffix("").parts)
             modules[name.removesuffix(".__init__")] = path
+    return modules
+
+
+def test_module_constants_declare_final_types() -> None:
+    for path in _modules().values():
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, ast.Assign | ast.AnnAssign):
+                continue
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if not isinstance(target, ast.Name) or not target.id.isupper():
+                    continue
+                location = f"{path.name}:{node.lineno} declare {target.id} with Final"
+                assert isinstance(node, ast.AnnAssign), location
+                annotation = node.annotation
+                if isinstance(annotation, ast.Subscript):
+                    annotation = annotation.value
+                assert ast.unparse(annotation) in {"Final", "typing.Final"}, location
+
+
+def test_first_party_dependencies_are_acyclic_and_point_inward() -> None:
+    modules = _modules()
 
     graph: dict[str, set[str]] = {}
     for name, path in modules.items():

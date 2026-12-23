@@ -76,6 +76,24 @@ in the package and development scripts. It checks for cycles and reversed depend
 even inside conditional blocks. Runtime-selected modules require separate review.
 Use eager module imports here. No current feature requires deferred loading.
 
+## Environment and shared state
+
+The CLI resolves [project settings](configuration.md) from defaults, TOML and command-line
+options. It has no environment override layer. The Git-ignore backend owns discovery of
+user-level Git exclusions.
+
+Development commands share [tool environment declarations](../scripts/_environment.py).
+This module uses only the standard library so the CI matrix can start before installation.
+Each command prepares a fresh child environment. CI sets `PRE_COMMIT_HOME` to the local
+cache and prepends the selected interpreter's directory to `PATH` for absolute commands.
+Interpreter probes remove `PYLAUNCHER_ALLOW_INSTALL` and `PYLAUNCHER_ALWAYS_INSTALL` to
+avoid triggering downloads. Builds pass the resolved version to setuptools-scm through
+`SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MDREPO`. Keep inherited credentials out of diagnostics.
+
+The rule catalog and severity order are fixed for the process. Read-only indexes refer to
+frozen catalog entries and integer ranks. Each run supplies its own configuration, documents
+and graph. The public `__version__` metadata retains its supported `str` annotation.
+
 ## Rule configuration
 
 Configuration parsing turns selectors, severity keys and exception rules into
@@ -210,9 +228,9 @@ checking and verifies type completeness for the package marked by `py.typed`.
 
 ## Extension seam
 
-The package has a typed `_Rule` protocol and a deterministic built-in rule tuple. It deliberately has
-no entry-point loading or lifecycle hooks. A plugin system should be added only after at least two
-independently distributed rule packages establish the required API from real use.
+The built-in tuple fixes evaluation order. Each frozen `_Rule` binds a stateless check to
+one catalog entry. There are no entry-point loading or lifecycle hooks. Add a plugin system
+only after two independently distributed rule packages establish the required API through use.
 
 ## Versioning and release artifacts
 
@@ -230,9 +248,12 @@ RELEASE_TAG=vX.Y.Z python -m scripts.release build
 python -m twine upload dist/*
 ```
 
-On PowerShell, use `$env:RELEASE_TAG = "vX.Y.Z"` instead. The build helper clears stale wheel and
-sdist artifacts, builds both products through the PEP 517 backend, validates them with `twine`, and
-returns only the artifacts produced by the current build.
+On PowerShell, use `$env:RELEASE_TAG = "vX.Y.Z"`. Each build reads `RELEASE_TAG` unless
+the caller supplies a nonempty `tag` argument. The value must match the installed project
+version, with an optional leading `v`. A missing, empty or mismatched tag stops the build
+before it changes any files. The helper then clears stale wheel and sdist artifacts,
+builds both products through the PEP 517 backend, validates them with `twine` and returns
+only the artifacts produced by the current build.
 
 A proposed rule belongs here only when it requires repository context. A rule about Markdown style,
 syntax, flavor behavior, headings, fragments, or ordinary target existence should be proposed to

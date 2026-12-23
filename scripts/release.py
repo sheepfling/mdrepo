@@ -12,10 +12,7 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 
 import mdrepo
-
-ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_NAME = mdrepo.__name__
-SCM_VERSION_ENV = f"SETUPTOOLS_SCM_PRETEND_VERSION_FOR_{PACKAGE_NAME.upper()}"
+from scripts._environment import RELEASE_TAG_ENV, ROOT, build_environment
 
 
 class ReleaseError(RuntimeError):
@@ -26,29 +23,28 @@ def project_version() -> str:
     """Read the dynamically resolved version from installed package metadata."""
 
     try:
-        return package_version(PACKAGE_NAME)
+        return package_version(mdrepo.__name__)
     except PackageNotFoundError as error:
         raise ReleaseError(
             "package metadata is unavailable; install the project before building a release"
         ) from error
 
 
-def verify_tag(tag: str | None) -> None:
-    """Require a release tag to match the project version."""
+def verify_tag(tag: str | None) -> str:
+    """Return the project version if the supplied release tag matches it."""
 
-    release_tag = tag or os.environ.get("RELEASE_TAG")
-    if not release_tag:
-        raise ReleaseError("RELEASE_TAG is required for a release build")
-    if release_tag.removeprefix("v") != project_version():
-        raise ReleaseError(
-            f"release tag {release_tag!r} does not match project version {project_version()!r}"
-        )
+    if not tag:
+        raise ReleaseError(f"{RELEASE_TAG_ENV} is required for a release build")
+    version = project_version()
+    if tag.removeprefix("v") != version:
+        raise ReleaseError(f"{RELEASE_TAG_ENV} does not match project version {version!r}")
+    return version
 
 
 def build_release(*, output: Path, tag: str | None = None) -> tuple[Path, ...]:
     """Build sdist and wheel, validate them with twine, and return their paths."""
 
-    verify_tag(tag)
+    version = verify_tag(tag or os.environ.get(RELEASE_TAG_ENV))
     output.mkdir(parents=True, exist_ok=True)
     _clean_distribution_artifacts(output)
     build_command = [
@@ -60,7 +56,7 @@ def build_release(*, output: Path, tag: str | None = None) -> tuple[Path, ...]:
         "--outdir",
         str(output),
     ]
-    result = subprocess.run(build_command, cwd=ROOT, env=_build_environment(), check=False)
+    result = subprocess.run(build_command, cwd=ROOT, env=build_environment(version), check=False)
     if result.returncode:
         raise ReleaseError(f"distribution build failed with status {result.returncode}")
 
@@ -86,14 +82,6 @@ def _clean_distribution_artifacts(output: Path) -> None:
     for artifact in artifacts:
         if artifact.is_file() or artifact.is_symlink():
             artifact.unlink()
-
-
-def _build_environment() -> dict[str, str]:
-    """Pass the resolved version explicitly for builds without usable Git metadata."""
-
-    environment = os.environ.copy()
-    environment[SCM_VERSION_ENV] = project_version()
-    return environment
 
 
 def main(argv: Sequence[str] = ()) -> int:

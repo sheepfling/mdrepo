@@ -9,8 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-MARKDOWN_ROOTS = (".",)
+from scripts._environment import ROOT
 
 
 def _rumdl_command() -> str:
@@ -40,7 +39,7 @@ def main(argv: Sequence[str] = ()) -> int:
     command = [_rumdl_command(), "check"]
     if args.fix:
         command.append("--fix")
-    command.extend(MARKDOWN_ROOTS)
+    command.append(".")
     return subprocess.run(command, cwd=ROOT, check=False).returncode
 
 
