@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _cli
+from mdrepo._cli import main
 
 
 @pytest.mark.parametrize(
@@ -51,13 +51,13 @@ def test_directory_fix_only_changes_parsed_destination(
     source = tmp_path / "README.md"
     source.write_text(original, encoding="utf-8")
 
-    assert _cli.main(["check", "."]) == 1
+    assert main(["check", "."]) == 1
     assert "MDR007" in capsys.readouterr().out
-    assert _cli.main(["fix", ".", "--dry-run"]) == 1
+    assert main(["fix", ".", "--dry-run"]) == 1
     assert source.read_text(encoding="utf-8") == original
-    assert _cli.main(["fix", "."]) == 0
+    assert main(["fix", "."]) == 0
     assert source.read_text(encoding="utf-8") == expected
-    assert _cli.main(["fix", "."]) == 0
+    assert main(["fix", "."]) == 0
     assert source.read_text(encoding="utf-8") == expected
 
 
@@ -91,7 +91,7 @@ def test_directory_rule_leaves_other_destinations_unchanged(
     original = f"[Target]({target})\n"
     source.write_text(original, encoding="utf-8")
 
-    assert _cli.main(["fix", ".", "--select", "MDR007"]) == 0
+    assert main(["fix", ".", "--select", "MDR007"]) == 0
     assert source.read_text(encoding="utf-8") == original
 
 
@@ -106,9 +106,9 @@ def test_directory_case_and_backslash_fixes_share_one_edit(
     source = tmp_path / "README.md"
     source.write_text(f'[Guide](<{target}?#> "title")\n', encoding="utf-8")
 
-    assert _cli.main(["fix", "."]) == 0
+    assert main(["fix", "."]) == 0
     assert source.read_text(encoding="utf-8") == '[Guide](<Docs/Guide?#> "title")\n'
-    assert _cli.main(["check", "."]) == 0
+    assert main(["check", "."]) == 0
 
 
 @pytest.mark.parametrize("index", ["README.md", "index.md"])
@@ -124,10 +124,10 @@ def test_directory_index_graph_is_unchanged_by_fix(
     source.write_text("[Docs](docs/)\n", encoding="utf-8")
     args = [".", "--set", "orphans.enabled=true"]
 
-    assert _cli.main(["check", *args, "--ignore", "MDR007"]) == 0
-    assert _cli.main(["fix", *args]) == 0
+    assert main(["check", *args, "--ignore", "MDR007"]) == 0
+    assert main(["fix", *args]) == 0
     assert source.read_text(encoding="utf-8") == "[Docs](docs)\n"
-    assert _cli.main(["check", *args]) == 0
+    assert main(["check", *args]) == 0
 
 
 def test_directory_symlink_outside_repository_is_not_fixed(
@@ -142,7 +142,7 @@ def test_directory_symlink_outside_repository_is_not_fixed(
     source = tmp_path / "README.md"
     source.write_text("[Escape](escape/)\n", encoding="utf-8")
 
-    assert _cli.main(["fix", "README.md", "--select", "MDR007"]) == 0
+    assert main(["fix", "README.md", "--select", "MDR007"]) == 0
     assert source.read_text(encoding="utf-8") == "[Escape](escape/)\n"
 
 
@@ -155,6 +155,6 @@ def test_directory_fix_resolves_relative_to_nested_document(
     source = tmp_path / "docs" / "README.md"
     source.write_text('[Up](../) and [Space](<with space/> "title")\n', encoding="utf-8")
 
-    assert _cli.main(["fix", "."]) == 0
+    assert main(["fix", "."]) == 0
     assert source.read_text(encoding="utf-8") == ('[Up](..) and [Space](<with space> "title")\n')
-    assert _cli.main(["check", "."]) == 0
+    assert main(["check", "."]) == 0

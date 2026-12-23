@@ -60,13 +60,16 @@ Run from the repository root. The reliable cross-platform command is:
 python -m mdrepo check .
 ```
 
-The check is read-only. `mdrepo fix .` may modify Markdown files, while `mdrepo fix . --dry-run`
-does not write files and returns `1` when fixes are available.
+The check is read-only. `mdrepo fix .` may modify Markdown files. Use
+`mdrepo fix . --dry-run --format text` to preview changes without writing. Only diffs go
+to stdout. The preview sends counts and manual findings to stderr. With `check` or
+`fix`, skipped-check notices go to stderr even when you request JSON diagnostics.
+Diffs require text output.
 
-The command returns:
+Use the exit status to decide whether to fail the job.
 
-- `0` when no visible finding meets `fail-on`;
-- `1` when a visible finding meets `fail-on`;
+- `0` when no visible finding meets `fail-on` and a preview proposes no edits.
+- `1` when a visible finding meets `fail-on` or a preview proposes any edit.
 - `2` for configuration, invocation, discovery, parsing, or safe-fix failures.
 
 The module command works identically in Windows PowerShell, macOS shells, and Linux shells. Using
@@ -85,15 +88,15 @@ python3 -m mdrepo check .
 
 ## Configuration and discovery
 
-`mdrepo` searches upward from the working directory for the nearest supported project marker:
+Run CI at the checkout root. Use `mdrepo config` to verify the root and
+[configuration load order](configuration.md#configuration-files-and-precedence).
+For `check`, `fix` and `doctor`, an existing first input can start discovery in a
+nested project. Set `--root` to pin the project. An explicit `--config` adds an
+overlay without changing the root.
 
-1. `pyproject.toml` containing `[tool.mdrepo]`;
-2. `mdrepo.toml`;
-3. `.mdrepo.toml`;
-4. a `.git` entry as a root fallback.
-
-An explicit `--config` file is an additional overlay and does not change the discovered project
-root. Use `--root` when intentionally selecting another repository.
+Explicit document paths are relative to the working directory unless you set `--root`.
+From `docs/`, `mdrepo check .` selects that subtree. Use `mdrepo check` without a
+path to check the entire discovered project. The same scope rules apply to `fix`.
 
 `mdrepo` performs four distinct operations:
 

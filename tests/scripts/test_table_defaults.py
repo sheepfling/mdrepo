@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _compat
-from tests.scripts.test_documentation_contracts import ROOT, TOML_FENCE
+from mdrepo._compat import tomllib
+from scripts._environment import ROOT
+from tests.scripts.test_documentation_contracts import TOML_FENCE
 
 
 @pytest.mark.parametrize(
@@ -25,7 +26,7 @@ def test_table_defaults_align_wide_tables_and_check_prose(source: str, tmp_path:
     if source.endswith(".md"):
         examples = [match.group("body") for match in TOML_FENCE.finditer(config)]
         (config,) = [body for body in examples if "[tool.rumdl]" in body]
-    settings = _compat.tomllib.loads(config)["tool"]["rumdl"]
+    settings = tomllib.loads(config)["tool"]["rumdl"]
     assert "MD060" in settings["extend-enable"]
     assert settings["MD060"]["style"] == "aligned"
     assert settings["MD013"]["tables"] is False

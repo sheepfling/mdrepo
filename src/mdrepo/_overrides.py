@@ -2,29 +2,36 @@
 
 from __future__ import annotations
 
-import copy
-from typing import Any, cast
+from collections.abc import Mapping, MutableMapping
+from dataclasses import dataclass
+from typing import cast
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 
 
-def deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
-    """Recursively merge tables; lists and scalar values replace earlier values."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Override:
+    """One dotted setting and its decoded TOML value or string fallback."""
 
-    merged = copy.deepcopy(base)
+    key: str
+    value: object
+
+
+def merge_into(target: MutableMapping[str, object], overlay: Mapping[str, object]) -> None:
+    """Merge freshly parsed TOML into the loader's private table.
+
+    The loader takes ownership of nested tables and arrays from each source.
+    """
+
     for key, value in overlay.items():
-        current = merged.get(key)
+        current = target.get(key)
         if isinstance(current, dict) and isinstance(value, dict):
-            merged[key] = deep_merge(
-                cast(dict[str, Any], current),
-                cast(dict[str, Any], value),
-            )
+            merge_into(cast(dict[str, object], current), cast(dict[str, object], value))
         else:
-            merged[key] = copy.deepcopy(value)
-    return merged
+            target[key] = value
 
 
-def parse_override(expression: str) -> tuple[str, Any]:
+def parse_override(expression: str) -> Override:
     """Parse ``dotted.key=TOML_VALUE`` with a string fallback."""
 
     key, separator, raw_value = expression.partition("=")
@@ -34,16 +41,16 @@ def parse_override(expression: str) -> tuple[str, Any]:
     normalized_key = key.strip()
     normalized_value = raw_value.strip()
     if not normalized_value:
-        return normalized_key, ""
+        return Override(key=normalized_key, value="")
 
     try:
-        value = _compat.tomllib.loads(f"value = {normalized_value}\n")["value"]
-    except _compat.tomllib.TOMLDecodeError:
+        value = tomllib.loads(f"value = {normalized_value}\n")["value"]
+    except tomllib.TOMLDecodeError:
         value = normalized_value
-    return normalized_key, value
+    return Override(key=normalized_key, value=value)
 
 
-def set_dotted_value(target: dict[str, Any], dotted_key: str, value: Any) -> None:
+def set_dotted_value(target: MutableMapping[str, object], dotted_key: str, value: object) -> None:
     """Set a nested mapping value, creating intermediate tables as needed."""
 
     parts = [part.strip().replace("_", "-") for part in dotted_key.split(".")]
@@ -55,5 +62,5 @@ def set_dotted_value(target: dict[str, Any], dotted_key: str, value: Any) -> Non
         child = current.setdefault(part, {})
         if not isinstance(child, dict):
             raise ValueError(f"cannot set {dotted_key!r}: {part!r} is not a configuration table")
-        current = cast(dict[str, Any], child)
+        current = cast(dict[str, object], child)
     current[parts[-1]] = value

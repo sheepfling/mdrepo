@@ -3,6 +3,75 @@
 All models are strict: unknown keys are errors. TOML uses kebab-case names, while repeated
 `--set` overrides accept either kebab-case or underscore spelling in dotted keys.
 
+## Configuration files and precedence
+
+Run `mdrepo config` to see the project root, the ordered list of source files and the
+effective settings. Use `--root DIR` to choose the project explicitly.
+
+By default, discovery starts in the working directory. If the first input to `check`,
+`fix` or `doctor` is an existing directory, discovery starts there. For an existing file,
+it starts in the file's parent. mdrepo walks upward to the nearest configured directory.
+If it finds none, it uses the nearest directory with a `.git` entry, then falls back
+to the starting directory.
+
+At that root, mdrepo loads **all applicable files** in this order. It skips missing
+files and does not merge in configuration from parent directories.
+
+1. `pyproject.toml` contributes only its `[tool.mdrepo]` table. Without that table,
+   the file is ignored during discovery.
+2. `mdrepo.toml` is the standalone file created by `mdrepo init`.
+3. `.mdrepo.toml` is a second standalone file. Its settings take precedence over both
+   earlier files.
+
+Standalone files can put settings at the top level and use tables such as `[links]`.
+If a file wraps settings in `[tool.mdrepo]` or `[mdrepo]`, mdrepo reads that table
+instead, preferring `[tool.mdrepo]` when both exist.
+
+Repeated `--config FILE` options add overlays in command-line order without changing
+the root. Relative overlay paths start at the working directory. Each path is loaded
+once, at its first occurrence. Dotted `--set` overrides follow the files. Dedicated
+options such as `--fail-on` take precedence over `--set`.
+
+Tables merge by key. A later scalar or list replaces the earlier value. For example,
+if `mdrepo.toml` sets `exclude = ["drafts/**"]` and `.mdrepo.toml` sets
+`exclude = ["generated/**"]`, the result is the [built-in exclusions](#top-level-keys)
+followed by `generated/**`. List both patterns in the later file to keep both.
+
+### Layering example
+
+With both overlay files present, inspect the result before running a check.
+
+```bash
+mdrepo config \
+  --config team-policy.toml \
+  --config workstation-policy.toml \
+  --set rules.severity.MDR101='"warning"' \
+  --set links.check-missing-targets=true
+```
+
+## Inspect discovery
+
+`mdrepo doctor [PATH]` uses the same discovery settings as `check`. Pass a directory
+to count its selected documents or an existing file to diagnose its inclusion.
+Repeat any `--root`, `--config`, `--set` and rule options used for the check.
+
+With `--format json`, the report includes the resolved `root`, ordered `sources`,
+the requested `path` relative to that root, `selected_documents`, `project_documents`
+and the repository-wide count of graph nodes in `eligible_documents`. A file can be
+selected yet excluded from the graph when `respect-gitignore = false`.
+
+- `graph_exclusion` explains a file's absence from the graph. It is null for an
+  eligible file or a directory.
+- `graph_roots` maps each configured spelling to a reason or null for an eligible root.
+- `disabled_rules` maps disabled IDs to their first blocking setting. The report
+  also includes `include`, `exclude`, `respect_gitignore` and `fail_on`.
+
+To inspect routes in JSON, use `mdrepo graph --explain FILE --graph-format json`.
+The result gives `path`, eligible `roots`, `status`, `route` and distinct `incoming`
+pages. A route includes both endpoints. An empty route means `unreachable` with
+eligible roots or `unknown` without them. In the full graph JSON, check `roots`
+before interpreting `unreachable`, which lists all unvisited nodes.
+
 ## Paired configuration with rumdl
 
 Rumdl and mdrepo may use the same `pyproject.toml`, but neither reads the other's table:
@@ -55,8 +124,8 @@ if is_gitignored("/path/to/repository", "artifacts/release.md"):
 
 policy = GitIgnorePolicy("/path/to/repository", initial_excludes=("build/**",))
 walker = GitIgnoreWalker("/path/to/repository", policy=policy)
-for directory, _, filenames in walker.walk(ignored=False):
-    print(directory, filenames)
+for entry in walker.walk(ignored=False):
+    print(entry.directory, entry.file_names)
 ```
 
 The target may be a string, `Path`, or other path-like object. Relative targets are interpreted
@@ -67,9 +136,10 @@ failure from a normal non-ignored result. Use `GitIgnorePolicy` when checking mu
 its `initial_excludes` argument accepts caller-owned baseline patterns. Other `mdrepo` modules
 remain internal and are not part of the stable import surface.
 
-Use `GitIgnorePolicy.explain()` when policy provenance is needed, and
-`GitIgnoreWalker.iter_files()` when a caller needs only safe file paths rather than
-the full `os.walk`-style directory tuple. The portable policy includes conventional global ignores,
+Use `GitIgnorePolicy.explain()` for policy provenance and `GitIgnoreWalker.iter_files()`
+when only file paths are needed. For directory names and pruning, `walk()` yields
+[`GitIgnoreWalkEntry` records](gitignore.md#python-api) that support `os.walk`-style unpacking.
+The portable policy includes conventional global ignores,
 repository `info/exclude`, and applicable ancestor `.gitignore` files. See
 [Git-ignore semantics](gitignore.md#semantics) for scope and compatibility details.
 
@@ -99,12 +169,11 @@ exclude = [
 ]
 ```
 
-Configured `exclude` patterns extend these defaults. Their order and repetitions are preserved
-because Gitignore-style negations are order-sensitive, so a project only needs to list its
-additional source-scope exclusions. `.gitignore` patterns do not need to be copied into `exclude`:
-mdrepo intentionally keeps discovery scope separate from Git durability. A
-Git-ignored Markdown document is excluded from discovery by default and remains a valid `MDR006`
-target when another durable document links to it.
+mdrepo prepends these defaults once to the [final configured list](#configuration-files-and-precedence).
+Setting `exclude = []` clears earlier project patterns and keeps the defaults.
+mdrepo preserves pattern order and repetitions because later negations can change a match.
+You can leave Git exclusions in `.gitignore`. By default, mdrepo skips ignored Markdown
+during discovery and reports `MDR006` when a durable document links to an ignored target.
 
 Set `respect-gitignore = false` only when generated or scratch Markdown must be inspected as part
 of the source set. Those files still remain outside the orphan graph, while links from durable
@@ -146,6 +215,10 @@ standalone documents.
 
 ## `[rules]`
 
+Use the [rule reference](rules.md) for examples and individual feature switches.
+`mdrepo rules MDR004` shows the built-in default. Add `--effective` to see the project's
+decision and severity. Run `mdrepo config` to locate the configuration files behind it.
+
 `select` is an allowlist. An empty list selects all built-in rules. `ignore` is applied after
 selection. `severity` maps exact rule IDs to `info`, `warning`, or `error`.
 
@@ -166,20 +239,7 @@ excepted.
 
 These records govern mdrepo only. Use rumdl's own configuration or inline controls for rumdl rules.
 
-## Layering example
-
-```bash
-mdrepo check . \
-  --config team-policy.toml \
-  --config workstation-policy.toml \
-  --set rules.severity.MDR101='"warning"' \
-  --set links.check-missing-targets=true
-```
-
-Nested tables merge. Scalar values and most lists replace earlier values; `exclude` extends the
-built-in baseline while preserving Gitignore-style ordering and repetitions.
-
-### Directory destinations
+## Directory destinations
 
 `MDR007` reports trailing slashes on existing repository-local relative directory destinations.
 For example, `mdrepo fix .` changes `[Docs](docs/)` to `[Docs](docs)`, preserving link labels,

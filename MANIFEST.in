@@ -1,4 +1,6 @@
+include AGENTS.md
 include CHANGELOG.md
+include CONTRIBUTING.md
 include .gitignore
 include .pre-commit-hooks.yaml
 include .pre-commit-config.yaml

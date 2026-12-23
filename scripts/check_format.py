@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PYTHON_ROOTS = ("src", "scripts", "tests")
+from scripts._environment import PYTHON_ROOTS, ROOT
 
 
 def main() -> int:

@@ -40,6 +40,7 @@ dependencies = [
     "gitignore-walk==0.0.1",
     "pydantic>=2.8,<3.0",
     "tomli>=2.0.1; python_version < '3.11'",
+    "typing-extensions>=4.6.1; python_version < '3.11'",
 ]
 
 [project.scripts]
@@ -53,7 +54,7 @@ dev = [
     "pytest-cov>=6.0",
     "pre-commit>=4.0",
     "rumdl>=0.2.49,<0.3",
-    "ruff>=0.9",
+    "ruff>=0.12",
     "setuptools-scm>=8",
     "twine>=6.1",
 ]
@@ -82,15 +83,20 @@ line-length = 100
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["B", "E", "F", "I", "RUF", "SIM", "UP"]
-ignore = [
-    "RUF012", # Pydantic models declare fields through class attributes.
-]
+select = ["ANN", "B", "D", "E", "F", "I", "PLC0415", "RUF", "SIM", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["S101"]
+# Google docstrings are required on the supported Python API.
+"src/mdrepo/_[a-z]*.py" = ["D"]
+"scripts/**/*.py" = ["D"]
+"tests/**/*.py" = ["D", "S101"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.isort]
+# The 3.11+ branch of _compat imports tomllib from the standard library.
+extra-standard-library = ["tomllib"]
 known-first-party = ["mdrepo"]
 
 [tool.pyright]

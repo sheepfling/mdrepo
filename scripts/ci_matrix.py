@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import argparse
-import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Final
 
-from scripts.ci import ROOT, run_command
+from scripts._environment import ROOT, probe_environment
+from scripts.ci import run_command
 
-SUPPORTED_VERSIONS = tuple(f"3.{minor}" for minor in range(10, 16))
+SUPPORTED_VERSIONS: Final[tuple[str, ...]] = tuple(f"3.{minor}" for minor in range(10, 16))
 
 
 def find_interpreter(version: str) -> tuple[str, ...] | None:
@@ -33,9 +35,6 @@ def find_interpreter(version: str) -> tuple[str, ...] | None:
 def _supports_version(command: tuple[str, ...], version: str) -> bool:
     """Confirm an interpreter command selects the requested installed Python version."""
 
-    environment = os.environ.copy()
-    environment.pop("PYLAUNCHER_ALLOW_INSTALL", None)
-    environment.pop("PYLAUNCHER_ALWAYS_INSTALL", None)
     try:
         result = subprocess.run(
             [
@@ -46,7 +45,7 @@ def _supports_version(command: tuple[str, ...], version: str) -> bool:
             cwd=ROOT,
             capture_output=True,
             check=False,
-            env=environment,
+            env=probe_environment(),
             text=True,
             timeout=10,
         )
@@ -115,7 +114,7 @@ def _run_version(version: str, interpreter: tuple[str, ...], *, fix: bool) -> in
     return run_command(ci_command)
 
 
-def main(argv: tuple[str, ...] = ()) -> int:
+def main(argv: Sequence[str] = ()) -> int:
     """Run CI for every supported interpreter found on this machine."""
 
     parser = argparse.ArgumentParser(
@@ -131,17 +130,18 @@ def main(argv: tuple[str, ...] = ()) -> int:
     )
     args = parser.parse_args(argv)
 
-    available = [(version, find_interpreter(version)) for version in SUPPORTED_VERSIONS]
-    found = [(version, command) for version, command in available if command is not None]
-    missing = [version for version, command in available if command is None]
-    for version in missing:
-        print(f"Skipping Python {version}: interpreter not found.", file=sys.stderr)
+    found: dict[str, tuple[str, ...]] = {}
+    for version in SUPPORTED_VERSIONS:
+        command = find_interpreter(version)
+        if command is None:
+            print(f"Skipping Python {version}: interpreter not found.", file=sys.stderr)
+        else:
+            found[version] = command
     if not found:
         print("No supported Python interpreter was found.", file=sys.stderr)
         return 1
 
-    for version, command in found:
-        assert command is not None
+    for version, command in found.items():
         print(f"=== Python {version}: install development dependencies ===", flush=True)
         result = _run_version(version, command, fix=args.fix)
         if result:
@@ -149,10 +149,11 @@ def main(argv: tuple[str, ...] = ()) -> int:
             return result
         print(f"=== Python {version}: all CI checks passed ===", flush=True)
 
+    missing = len(SUPPORTED_VERSIONS) - len(found)
     if missing:
-        print(f"Local CI passed on {len(found)} installed version(s); skipped {len(missing)}.")
+        print(f"Local CI passed on {len(found)} installed version(s); skipped {missing}.")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(tuple(sys.argv[1:])))
+    raise SystemExit(main(sys.argv[1:]))

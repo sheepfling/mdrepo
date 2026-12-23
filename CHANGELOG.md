@@ -5,6 +5,22 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Marked the package as typed and declared the Git-ignore adapters' public attribute
+  types. Baseline exclusions now accept any iterable of patterns.
+- Exposed `gitignore_walk.GitIgnoreWalkEntry` through `mdrepo.gitignore`. The
+  `GitIgnoreWalker.walk()` annotation now names the existing entry type. Tuple
+  unpacking still works. Subclass overrides typed to yield plain tuples should
+  yield and declare `GitIgnoreWalkEntry` for static compatibility.
+- Unified rule ID validation across configuration files, overrides and exceptions.
+  Empty `--select` and `--ignore` arguments preserve the configured filters.
+- Fixed relative document arguments from subdirectories. An explicit `.` now selects
+  that subtree. Omitting paths still selects the whole project. An explicit `--root`
+  remains the base for relative inputs.
+- Added `mdrepo doctor [PATH]` to explain discovery, configuration and graph roots.
+- Added `mdrepo graph --explain FILE` for shortest routes and incoming links.
+- Added selection and per-rule counts to summaries, skipped-check notices and manual
+  repair hints. Dry runs keep stdout available for patches.
+- Added single-rule examples and `rules --effective` to inspect project settings.
 - Added Python 3.10 support with the `tomli` parser backport and consistent string-enum formatting.
 - Added Python 3.10 to package metadata, static-analysis targets, and the hosted CI matrix.
 

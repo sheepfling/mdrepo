@@ -2,46 +2,59 @@
 
 from __future__ import annotations
 
-import fnmatch
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from fnmatch import fnmatchcase
 
 from gitignore_walk import matches_gitignore, parse_gitignore
 
-from mdrepo import _config, _models
+from mdrepo._config import ApplicationConfig, ExceptionConfig
+from mdrepo._models import Diagnostic, RuleId
+from mdrepo._rules import configured_severity, disabled_reason, selection_reason
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _ExceptionResult:
     """Visible, suppressed, and exception-health findings."""
 
-    visible: tuple[_models.Diagnostic, ...]
-    suppressed: tuple[_models.Diagnostic, ...]
-    health: tuple[_models.Diagnostic, ...]
+    visible: tuple[Diagnostic, ...]
+    suppressed: tuple[Diagnostic, ...]
+    health: tuple[Diagnostic, ...]
 
 
 def apply_exceptions(
     *,
-    diagnostics: tuple[_models.Diagnostic, ...],
-    config: _config.ApplicationConfig,
+    diagnostics: Iterable[Diagnostic],
+    config: ApplicationConfig,
     today: date | None = None,
     report_unused: bool = True,
-    enabled_rules: set[str] | None = None,
 ) -> _ExceptionResult:
     """Suppress matching diagnostics and report expired or stale exception records."""
 
     current_date = today or date.today()
-    active: list[_config.ExceptionConfig] = []
-    expired: list[_config.ExceptionConfig] = []
+    active: list[ExceptionConfig] = []
+    health: list[Diagnostic] = []
+    expired = RuleId.EXPIRED_EXCEPTION
+    unused = RuleId.UNUSED_EXCEPTION
+    report_expired = disabled_reason(config=config, rule_id=expired) is None
     for exception in config.exceptions:
-        if exception.expires is not None and exception.expires < current_date:
-            expired.append(exception)
-        else:
+        if exception.expires is None or exception.expires >= current_date:
             active.append(exception)
+        elif report_expired:
+            health.append(
+                Diagnostic(
+                    rule_id=expired,
+                    message=f"exception {exception.id!r} expired on {exception.expires}",
+                    severity=configured_severity(config=config, rule_id=expired),
+                    target=exception.id,
+                    hint=f"Remove or renew it deliberately. Recorded reason: {exception.reason}",
+                )
+            )
 
     used: set[str] = set()
-    visible: list[_models.Diagnostic] = []
-    suppressed: list[_models.Diagnostic] = []
+    visible: list[Diagnostic] = []
+    suppressed: list[Diagnostic] = []
     for diagnostic in diagnostics:
         matched = next(
             (
@@ -57,30 +70,17 @@ def apply_exceptions(
         used.add(matched.id)
         suppressed.append(diagnostic.suppressed(matched.id))
 
-    health: list[_models.Diagnostic] = []
-    if config.exception_policy.report_expired:
-        for exception in expired:
-            health.append(
-                _models.Diagnostic(
-                    rule_id="MDR201",
-                    message=f"exception {exception.id!r} expired on {_expiry_text(exception)}",
-                    severity=config.exception_policy.expired_severity,
-                    target=exception.id,
-                    hint=f"Remove or renew it deliberately. Recorded reason: {exception.reason}",
-                )
-            )
-
-    if config.exception_policy.report_unused and report_unused:
+    if report_unused and disabled_reason(config=config, rule_id=unused) is None:
         for exception in active:
             if exception.id in used:
                 continue
-            if enabled_rules is not None and exception.rule not in enabled_rules:
+            if selection_reason(config=config, rule_id=exception.rule) is not None:
                 continue
             health.append(
-                _models.Diagnostic(
-                    rule_id="MDR202",
+                Diagnostic(
+                    rule_id=unused,
                     message=f"exception {exception.id!r} did not suppress any finding",
-                    severity=config.exception_policy.unused_severity,
+                    severity=configured_severity(config=config, rule_id=unused),
                     target=exception.id,
                     hint=f"Remove the stale exception. Recorded reason: {exception.reason}",
                 )
@@ -93,13 +93,7 @@ def apply_exceptions(
     )
 
 
-def _expiry_text(exception: _config.ExceptionConfig) -> str:
-    if exception.expires is None:
-        return "an unknown date"
-    return exception.expires.isoformat()
-
-
-def _matches(*, exception: _config.ExceptionConfig, diagnostic: _models.Diagnostic) -> bool:
+def _matches(*, exception: ExceptionConfig, diagnostic: Diagnostic) -> bool:
     if exception.rule != diagnostic.rule_id:
         return False
 
@@ -111,6 +105,6 @@ def _matches(*, exception: _config.ExceptionConfig, diagnostic: _models.Diagnost
     if exception.target is not None:
         if diagnostic.target is None:
             return False
-        if not fnmatch.fnmatchcase(diagnostic.target, exception.target):
+        if not fnmatchcase(diagnostic.target, exception.target):
             return False
     return True

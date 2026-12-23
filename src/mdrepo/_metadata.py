@@ -1,3 +1,5 @@
 """Internal distribution metadata shared by packaging-aware code."""
 
-DISTRIBUTION_NAME = "mdrepo"
+from typing import Final
+
+DISTRIBUTION_NAME: Final[str] = "mdrepo"

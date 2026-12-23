@@ -4,32 +4,56 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, cast
+from typing import Final, cast
 
 from pydantic import ValidationError
 
-from mdrepo import _compat, _config
+from mdrepo._compat import tomllib
+from mdrepo._config import ApplicationConfig, load_configuration
+from mdrepo._rules import RULE_METADATA
+from scripts._environment import ROOT
+from tests.support import RepositoryBuilder
 
-ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTATION_FILES = (ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")))
-VERSION_PIN = re.compile(r"mdrepo==([0-9][^\s\"'`,)]*)")
-TOML_FENCE = re.compile(r"```toml\n(?P<body>.*?)```", re.DOTALL)
-EXAMPLE_MARKER = "# mdrepo-doc-example"
+_DOCUMENTATION_FILES: Final[tuple[Path, ...]] = (
+    ROOT / "README.md",
+    *sorted((ROOT / "docs").glob("*.md")),
+)
+_VERSION_PIN: Final[re.Pattern[str]] = re.compile(r"mdrepo==([0-9][^\s\"'`,)]*)")
+TOML_FENCE: Final[re.Pattern[str]] = re.compile(r"```toml\n(?P<body>.*?)```", re.DOTALL)
+_EXAMPLE_MARKER: Final[str] = "# mdrepo-doc-example"
 
 
 def _documentation_text() -> str:
-    return "\n".join(path.read_text(encoding="utf-8") for path in DOCUMENTATION_FILES)
+    return "\n".join(path.read_text(encoding="utf-8") for path in _DOCUMENTATION_FILES)
 
 
 def test_documented_release_pins_are_consistent() -> None:
-    pins = VERSION_PIN.findall(_documentation_text())
+    pins = _VERSION_PIN.findall(_documentation_text())
 
     assert pins
     assert len(set(pins)) == 1
 
 
+def test_documented_file_order_and_exclude_example_match_discovery(
+    repository: RepositoryBuilder,
+) -> None:
+    reference = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^\d+\. `([^`]+\.toml)`", reference, re.MULTILINE)
+    repository.write_text("mdrepo.toml", 'exclude = ["drafts/**"]')
+    repository.write_text(".mdrepo.toml", 'exclude = ["generated/**"]')
+    nested = repository.write_text("docs/pyproject.toml", '[project]\nname = "docs"')
+
+    loaded = load_configuration(
+        cwd=nested.parent, root_override=None, config_paths=(), overrides=()
+    )
+
+    assert loaded.root == repository.root.resolve()
+    assert [path.name for path in loaded.sources] == documented
+    assert loaded.model.exclude == (*ApplicationConfig().exclude, "generated/**")
+
+
 def test_documented_defaults_match_configuration_models() -> None:
-    application = _config.ApplicationConfig()
+    application = ApplicationConfig()
     documentation = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
 
     respect_gitignore = str(application.respect_gitignore).lower()
@@ -46,29 +70,38 @@ def test_documented_defaults_match_configuration_models() -> None:
 
     match = re.search(r"```toml\n(?P<body>exclude = \[.*?\])\n```", documentation, re.DOTALL)
     assert match
-    documented_exclude = _compat.tomllib.loads(match.group("body"))["exclude"]
-    assert documented_exclude == application.exclude
+    documented_exclude = tomllib.loads(match.group("body"))["exclude"]
+    assert documented_exclude == list(application.exclude)
 
 
 def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:
-    examples: list[tuple[Path, dict[str, Any]]] = []
-    for path in DOCUMENTATION_FILES:
+    found = False
+    for path in _DOCUMENTATION_FILES:
         text = path.read_text(encoding="utf-8")
         for match in TOML_FENCE.finditer(text):
             body = match.group("body")
-            if EXAMPLE_MARKER not in body:
+            if _EXAMPLE_MARKER not in body:
                 continue
-            parsed = _compat.tomllib.loads(body)
+            parsed = tomllib.loads(body)
             tool_table = parsed.get("tool")
             assert isinstance(tool_table, dict), path
-            typed_tool_table = cast(dict[str, Any], tool_table)
-            mdrepo_table = cast(dict[str, Any] | None, typed_tool_table.get("mdrepo"))
+            mdrepo_table = cast(dict[str, object], tool_table).get("mdrepo")
             assert isinstance(mdrepo_table, dict), path
-            examples.append((path, mdrepo_table))
+            try:
+                ApplicationConfig.model_validate(mdrepo_table)
+            except ValidationError as error:
+                raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
+            found = True
+    assert found
 
-    assert examples
-    for path, mdrepo_table in examples:
-        try:
-            _config.ApplicationConfig.model_validate(mdrepo_table)
-        except ValidationError as error:
-            raise AssertionError(f"invalid mdrepo TOML example in {path}") from error
+
+def test_rule_reference_matches_catalog_and_readme() -> None:
+    reference = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    sections = re.split(r"^## (MDR\d{3})$", reference, flags=re.MULTILINE)
+    assert sections[1::2] == [rule.rule_id for rule in RULE_METADATA]
+    for rule, section in zip(RULE_METADATA, sections[2::2], strict=True):
+        heading = section.strip().splitlines()[0]
+        assert rule.default_severity.value.capitalize() in heading
+        assert ("Manual repair" in heading) == (not rule.fixable)
+        assert f"[`{rule.rule_id}`](docs/rules.md#{rule.rule_id.lower()})" in readme

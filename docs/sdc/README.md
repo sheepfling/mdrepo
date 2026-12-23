@@ -22,8 +22,10 @@ resolve the discrepancy against this section.
 
 ### S1. Establish scope
 
-Use the explicit root or search upward from the working directory for the nearest
-mdrepo configuration. Fall back to the nearest Git root, then the working directory.
+Use the explicit root if provided. Otherwise start discovery at the working directory.
+For `check`, `fix` and `doctor` with an existing first input, start at that directory
+or the file's parent. Search upward for the nearest mdrepo configuration. Fall back
+to the nearest Git root, then the starting directory.
 At the root, apply `[tool.mdrepo]` in `pyproject.toml`, then `mdrepo.toml`, then
 `.mdrepo.toml`. Apply explicit overlays in order, then dotted overrides. Merge tables,
 replace lists and scalars, and prepend the built-in exclusions to the final exclusion list.
@@ -32,6 +34,9 @@ Preserve pattern order and repeats. Reject unknown keys and rule IDs.
 Discover regular, non-symlink Markdown files matching the [configured scope](../configuration.md).
 Skip Git-ignored sources by default. Explicit paths narrow the files diagnosed or edited.
 They cannot admit excluded files or shrink the graph used to determine reachability.
+Resolve relative document arguments from the working directory or explicit `--root`.
+Discovery must never redirect an explicit file to a namesake at the project root.
+Omitting paths selects the full project.
 
 ### S2. Resolve destinations
 
@@ -82,29 +87,73 @@ a second fix must leave every file byte-identical.
 ### S6. Expose results
 
 Emit deterministic diagnostics with rule, severity, message and available source location
-in text, JSON or GitHub format. `check` and `fix --dry-run` never write. Preview prints a diff.
-`fix --diff` writes and shows the diff. For checks and fixes, return:
+in text, JSON or GitHub format. In text and JSON, give a reason or repair hint for
+each link finding without an edit. `check` and `fix --dry-run` never write.
+Preview sends only diffs to stdout. On stderr, count distinct edits and list visible
+findings without edits. Explain a failing threshold when no edit is proposed.
+`fix --diff` writes and shows the diff.
+
+For checks and fixes, explain explicitly selected but disabled rules on stderr.
+When MDR101 is enabled without an eligible root, explain the skipped check there
+unless a visible MDR100 already reports the problem. These notices do not count as
+findings. Warn on empty selections. With `--summary`, include selected and discovered
+document counts, visible counts by severity and rule, and the suppressed count on stderr.
+Use the following exit statuses.
 
 - **2** for invocation, configuration, discovery, parsing or safe-edit failure.
 - **1** for any visible finding meeting the threshold (default error), or any proposed
   dry-run edit. After writing, judge the remaining findings.
 - **0** otherwise.
 
-Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
-rule catalog via `rules`. `init` creates a sidecar and refuses to overwrite existing policy.
+Expose the graph as text, JSON or DOT. For `graph --explain FILE`, show incoming
+pages and one shortest route from any eligible root, or distinguish an unreachable
+page from unknown reachability with no roots. Keep the full graph for this query.
+Break ties by configured root order, then sorted paths. Support text and JSON.
+
+`doctor [PATH]` reports configuration sources, discovery scope and graph eligibility
+without parsing Markdown. It can explain a file excluded from discovery or the graph.
+Inspection succeeds even for an excluded file in `doctor` or an unreachable page in
+`graph`. Invalid inputs and configuration errors return **2**.
+
+Expose the effective configuration via `config` and the rule catalog via `rules`.
+List all built-in defaults regardless of project selection.
+An explicit ID or `--select` narrows the catalog. Apply explicit `--ignore` last.
+For a positional ID in the text catalog, include a repair example and a read-only
+command. Print the command without executing it. Keep catalog JSON unchanged.
+With `rules --effective`, resolve policy without reading Markdown. Apply selection and
+ignore options as for `check`. Show all rules unless a positional ID limits the display.
+Report configured severity and the first reason for disabling a rule (ignore, selection,
+then feature switch). Keep the JSON array format even for one rule in either view.
+See the [rule reference](../rules.md).
+`init` creates a sidecar and refuses to overwrite existing policy.
 
 ### S7. Python API and visibility
 
-The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
-`mdrepo.gitignore`. Its complete API is `GitIgnorePolicy`, `GitIgnoreWalker`,
-`GitIgnoreDecision`, `GitIgnoreError` and `is_gitignored`. See the
-[query and traversal contract](../gitignore.md).
+Keep the [Python 3.10 compatibility exception](../design.md#python-compatibility)
+while supporting existing installations. Use Google-style public docstrings.
 
-Declare public names and intentional re-exports in `__all__`, including at the package
-root when it exports names. Prefix internal modules and module-private symbols with
-`_`. Internal modules may omit `__all__`. Import private modules directly or bind
-internal imports under underscored aliases. Use dependencies' public interfaces.
-These conventions define support commitments without restricting runtime access.
+The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
+`mdrepo.gitignore`. It exports `GitIgnorePolicy`, `GitIgnoreWalker` and `is_gitignored`,
+and re-exports the exact `GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry`
+classes from `gitignore_walk`. The [query and traversal contract](../gitignore.md)
+preserves named fields, entry unpacking and top-down directory pruning.
+
+Public modules declare supported names and intentional re-exports in a static,
+alphabetically sorted `__all__` immediately after imports.
+Package initializers do the same when they provide an API. Other names may be
+accessible at runtime and carry no support commitment.
+
+The contract includes parameter and return types, public attributes and type aliases.
+Every type a consumer needs to name, construct or implement must have a supported
+import path to its authoritative definition. A public re-export can provide that path.
+Use existing public paths for standard library, dependency and project types.
+Referencing a type does not require another re-export. Incompatible changes to
+these contracts or their supported import paths are breaking changes.
+
+Prefix internal modules, packages and module-private helpers with `_` where appropriate.
+Internal modules may omit `__all__`. Package code may import symbols directly from
+its own internal modules and must use dependencies' public APIs. Import style leaves
+the supported export list unchanged.
 
 ## D · Design notes
 

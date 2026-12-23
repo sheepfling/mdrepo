@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _compat
+from mdrepo._compat import tomllib
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_LINKS_TABLE, TOOL_TABLE
 from tests.support import RepositoryBuilder
 
@@ -72,9 +72,10 @@ def test_init_creates_rumdl_friendly_configuration(
     output = capsys.readouterr().out
     assert "Created" in output
     assert "Orphan checks are disabled" in output
+    assert "enabled = true" in output and "roots" in output
     assert "rumdl can own ordinary link validation" in output
 
-    config = _compat.tomllib.loads(repository.read_text("mdrepo.toml"))
+    config = tomllib.loads(repository.read_text("mdrepo.toml"))
     assert config["links"]["check-missing-targets"] is False
     assert config["orphans"]["enabled"] is False
     assert "roots" not in config["orphans"]
@@ -113,7 +114,7 @@ def test_init_can_enable_orphan_and_standalone_link_checks(
         == 0
     )
 
-    config = _compat.tomllib.loads(repository.read_text("mdrepo.toml"))
+    config = tomllib.loads(repository.read_text("mdrepo.toml"))
     assert config["links"]["check-missing-targets"] is True
     assert config["orphans"] == {"enabled": True, "roots": ["README.md", "docs/index.md"]}
 
@@ -235,12 +236,77 @@ def test_fix_dry_run_and_diff_have_distinct_write_behavior(
 
     assert repository.run(monkeypatch, "fix", ".", "--dry-run") == 1
     dry_run = capsys.readouterr()
-    assert "would fix 1 issue(s)" in dry_run.err
+    assert "1 automatic edit in 1 file, 0 findings for manual review" in dry_run.err
     assert repository.read_text("README.md") == "[Guide](/docs/guide.md)\n"
     assert "-" in dry_run.out and "+" in dry_run.out
 
     assert repository.run(monkeypatch, "fix", ".", "--diff") == 0
     diff = capsys.readouterr()
-    assert "fixed 1 issue(s)" in diff.err
+    assert "applied 1 edit in 1 file" in diff.err
     assert "docs/guide.md" in repository.read_text("README.md")
     assert "-" in diff.out and "+" in diff.out
+
+
+def test_rule_lookup_filters_catalog_independently_of_project_policy(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repository.configure(
+        f'{TOOL_TABLE}\n[tool.mdrepo.rules]\nselect = ["MDR001"]\nignore = ["MDR007"]'
+    )
+
+    assert repository.run(monkeypatch, "rules") == 0
+    catalog = capsys.readouterr().out
+    assert "MDR001" in catalog and "MDR007" in catalog
+    assert repository.run(monkeypatch, "rules", "mdr007") == 0
+    output = capsys.readouterr().out
+    assert output.startswith("MDR007") and "MDR001" not in output
+
+    args = ("rules", "--format", "json", "--select", "MDR001,MDR007", "--ignore", "MDR001")
+    assert repository.run(monkeypatch, *args) == 0
+    records = json.loads(capsys.readouterr().out)
+    assert [record["rule_id"] for record in records] == ["MDR007"]
+
+    assert (
+        repository.run(monkeypatch, "rules", "MDR007", "--ignore", "MDR007", "--format", "json")
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == []
+    assert repository.run(monkeypatch, "rules", "MDR999") == 2
+    error = capsys.readouterr().err
+    assert "MDR999" in error and "mdrepo rules" in error
+
+
+def test_rule_reference_walkthrough(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = repository.markdown("README.md", '[Guide/](docs/?lang=en#start "Read me")\n')
+    repository.markdown("docs/index.md", "# Start\n")
+    original = source.read_bytes()
+    args = ("README.md", "--select", "MDR007")
+    assert repository.run(monkeypatch, "check", *args, "--summary") == 1
+    assert "README.md:1:10: error MDR007" in capsys.readouterr().out
+    assert repository.run(monkeypatch, "fix", *args, "--dry-run") == 1
+    preview = capsys.readouterr().out
+    assert source.read_bytes() == original
+    assert repository.run(monkeypatch, "fix", *args, "--diff") == 0
+    assert capsys.readouterr().out == preview
+    assert repository.read_text("README.md") == '[Guide/](docs?lang=en#start "Read me")\n'
+    assert repository.run(monkeypatch, "check", ".") == 0
+
+
+def test_guidance_is_limited_to_the_requested_text_entry(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert repository.run(monkeypatch, "rules", "--select", "MDR007") == 0
+    assert "Example" not in capsys.readouterr().out
+    assert repository.run(monkeypatch, "rules", "MDR007", "--format", "json") == 0
+    (record,) = json.loads(capsys.readouterr().out)
+    assert set(record) == {"rule_id", "name", "description", "default_severity", "fixable"}
+    assert repository.run(monkeypatch, "rules", "MDR007", "--effective") == 0
+    assert len(capsys.readouterr().out.splitlines()) == 1

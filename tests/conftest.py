@@ -34,4 +34,4 @@ def tmp_path() -> Iterator[Path]:
 def repository(tmp_path: Path) -> RepositoryBuilder:
     """Provide a builder for readable, isolated repository integration tests."""
 
-    return RepositoryBuilder(tmp_path)
+    return RepositoryBuilder(root=tmp_path)

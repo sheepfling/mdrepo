@@ -52,16 +52,26 @@ being evaluated or wait for a compatible release instead of bypassing that requi
 
 ## 3. Create or review mdrepo configuration
 
-From the repository root, run this command when the installed build provides `init`:
+From the repository root, inspect the current policy before creating anything.
+
+```bash
+mdrepo doctor
+mdrepo check . --summary
+```
+
+Verify the root, configuration files and selected count. If the installed build
+predates `doctor`, use `mdrepo config` to inspect the root and sources.
+If a configuration already exists, edit it in place. Otherwise, choose actual
+entry pages and use `init` when available. For example, a project with two entry
+pages could run the following command.
 
 ```bash
 mdrepo init --orphan-root README.md --orphan-root docs/index.md
 ```
 
 Pass only entry documents that exist and should anchor the documentation graph. Omit an entry
-point you do not use. `mdrepo init` creates `mdrepo.toml` without editing `pyproject.toml`; it
-refuses to overwrite an existing mdrepo configuration. If your repository already has
-`[tool.mdrepo]`, edit that existing configuration instead.
+point you do not use. `mdrepo init` creates `mdrepo.toml` without editing `pyproject.toml`
+and refuses to overwrite an existing configuration.
 
 If your installed build predates `init`, create `mdrepo.toml` manually with the equivalent
 settings:
@@ -125,7 +135,13 @@ file. See the [configuration guide](configuration.md) for mdrepo options and sco
 
 ## 4. Run checks locally
 
-First apply any formatters or safe fixes, then run both checks read-only from the repository root:
+Review the scope again with `mdrepo doctor`. To test navigation, pick an existing
+page and run `mdrepo graph --explain path/to/page.md`. Check that the displayed route
+matches how readers should find it. For an unexpected result, see the
+[troubleshooting guide](rules.md#which-files-did-mdrepo-check).
+
+Review `mdrepo fix . --dry-run` before writing. It can exit 1 for proposed edits or
+manual findings. Apply any intended changes, then run both checks read-only.
 
 ```bash
 rumdl check --fix .

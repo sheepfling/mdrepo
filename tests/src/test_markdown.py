@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from mdrepo import _markdown, _models
+from mdrepo._markdown import MarkdownParser
+from mdrepo._models import LinkKind, LinkSourceKind
 
 
 def test_direct_links_reference_definitions_and_code_are_distinguished(tmp_path: Path) -> None:
@@ -21,12 +22,12 @@ def test_direct_links_reference_definitions_and_code_are_distinguished(tmp_path:
     path = tmp_path / "README.md"
     path.write_bytes(text.encode())
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert [link.target for link in document.links] == ["docs/a.md", "docs/b.md"]
-    assert document.links[0].source_kind is _models.LinkSourceKind.DIRECT
+    assert document.links[0].source_kind is LinkSourceKind.DIRECT
     assert document.links[0].span is not None
-    assert document.links[1].source_kind is _models.LinkSourceKind.REFERENCE_USE
+    assert document.links[1].source_kind is LinkSourceKind.REFERENCE_USE
     assert document.links[1].span is None
     assert len(document.reference_definitions) == 1
     definition = document.reference_definitions[0]
@@ -39,7 +40,7 @@ def test_direct_links_reference_definitions_and_code_are_distinguished(tmp_path:
 def test_repeated_destinations_receive_distinct_source_spans(tmp_path: Path) -> None:
     text = "[A](docs/a.md) and [B](docs/a.md)\n"
     path = tmp_path / "README.md"
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     spans = [link.span for link in document.links]
     assert all(span is not None for span in spans)
@@ -50,7 +51,7 @@ def test_repeated_destinations_receive_distinct_source_spans(tmp_path: Path) -> 
 def test_link_span_ignores_same_target_in_prose_parentheses(tmp_path: Path) -> None:
     text = "Mention (docs\\guide.md), then [Guide](docs\\guide.md)\n"
     path = tmp_path / "README.md"
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     occurrence = document.links[0]
     assert occurrence.span is not None
@@ -61,7 +62,7 @@ def test_link_span_ignores_same_target_in_prose_parentheses(tmp_path: Path) -> N
 def test_crlf_offsets_are_preserved(tmp_path: Path) -> None:
     text = "# Demo\r\n\r\n[Guide](docs\\guide.md)\r\n"
     path = tmp_path / "README.md"
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     occurrence = document.links[0]
     assert occurrence.span is not None
@@ -75,20 +76,21 @@ def test_images_and_autolinks_are_recorded(tmp_path: Path) -> None:
     path = tmp_path / "README.md"
     path.write_bytes(text.encode())
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
-    assert [(link.kind, link.target) for link in document.links] == [
-        (_models.LinkKind.IMAGE, "assets/logo.png"),
-        (_models.LinkKind.LINK, "https://example.com/docs"),
-    ]
-    assert document.links[1].source_kind is _models.LinkSourceKind.AUTOLINK
+    image, autolink = document.links
+    assert image.kind is LinkKind.IMAGE
+    assert image.target == "assets/logo.png"
+    assert autolink.kind is LinkKind.LINK
+    assert autolink.target == "https://example.com/docs"
+    assert autolink.source_kind is LinkSourceKind.AUTOLINK
 
 
 def test_nested_and_angle_destinations_preserve_decoded_targets(tmp_path: Path) -> None:
     text = '[Nested](docs/guide_(v2).md "Guide")\n[Angle](<docs/guide two.md>)\n'
     path = tmp_path / "README.md"
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert [link.target for link in document.links] == [
         "docs/guide_(v2).md",
@@ -106,10 +108,10 @@ def test_reference_labels_are_case_insensitive_and_definitions_are_checked_once(
     text = "[One][GUIDE] and [Two][guide]\n\n[guide]: docs/Guide.md\n"
     path = tmp_path / "README.md"
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert len(document.links) == 2
-    assert all(link.source_kind is _models.LinkSourceKind.REFERENCE_USE for link in document.links)
+    assert all(link.source_kind is LinkSourceKind.REFERENCE_USE for link in document.links)
     assert [link.target for link in document.links] == ["docs/Guide.md", "docs/Guide.md"]
     assert len(document.reference_definitions) == 1
     assert [link.target for link in document.policy_occurrences] == ["docs/Guide.md"]
@@ -119,7 +121,7 @@ def test_non_markdown_angle_links_and_html_are_not_policy_destinations(tmp_path:
     text = '<mailto:team@example.com> <https://example.com>\n<a href="docs/nope.md">HTML</a>\n'
     path = tmp_path / "README.md"
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert [link.target for link in document.links] == [
         "mailto:team@example.com",
@@ -133,7 +135,7 @@ def test_reference_definition_angle_destination_and_titles_keep_editable_span(
     text = '[Guide][docs]\n\n[docs]: <docs/guide two.md> "Guide title"\n'
     path = tmp_path / "README.md"
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     definition = document.reference_definitions[0]
     assert definition.target == "docs/guide%20two.md"
@@ -153,7 +155,7 @@ def test_code_spans_fences_and_malformed_destinations_are_not_recorded(tmp_path:
 """
     path = tmp_path / "README.md"
 
-    document = _markdown.MarkdownParser().parse(path=path, root=tmp_path, text=text)
+    document = MarkdownParser().parse(path=path, root=tmp_path, text=text)
 
     assert document.links == ()
 
@@ -163,7 +165,5 @@ def test_file_uri_detection_preserves_other_scheme_filters_and_code(tmp_path: Pa
         "[Script](javascript:example) [Data](data:text/html,example) "
         "[VB](vbscript:example) `[Code](file:///example)` [Page](guide.md)"
     )
-    document = _markdown.MarkdownParser().parse(
-        path=tmp_path / "README.md", root=tmp_path, text=text
-    )
+    document = MarkdownParser().parse(path=tmp_path / "README.md", root=tmp_path, text=text)
     assert [link.target for link in document.links] == ["guide.md"]

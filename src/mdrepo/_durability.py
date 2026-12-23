@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
+from mdrepo._compat import Self
 from mdrepo.gitignore import GitIgnorePolicy
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _TargetDurability:
     """Ignore and mdrepo policies that exclude one existing local target."""
 
@@ -25,7 +26,7 @@ class _TargetDurability:
         return self.gitignored or self.mdrepo_excluded
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TargetDurabilityPolicy:
     """Classify existing targets against portable ignore and mdrepo policies."""
 
@@ -38,8 +39,8 @@ class TargetDurabilityPolicy:
         cls,
         *,
         root: Path,
-        exclude_patterns: Sequence[str],
-    ) -> TargetDurabilityPolicy:
+        exclude_patterns: Iterable[str],
+    ) -> Self:
         """Load mdrepo exclusions for one repository."""
 
         return cls(

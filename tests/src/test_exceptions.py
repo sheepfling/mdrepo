@@ -5,12 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from mdrepo import _cli, _config, _exceptions, _models
+from mdrepo._cli import main
+from mdrepo._config import ApplicationConfig
+from mdrepo._exceptions import apply_exceptions
+from mdrepo._models import Diagnostic, RuleId, Severity
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_TABLE
 
 
 def test_expired_exception_does_not_suppress() -> None:
-    config = _config.ApplicationConfig.model_validate(
+    config = ApplicationConfig.model_validate(
         {
             "exceptions": [
                 {
@@ -23,14 +26,14 @@ def test_expired_exception_does_not_suppress() -> None:
             ]
         }
     )
-    diagnostic = _models.Diagnostic(
-        rule_id="MDR101",
+    diagnostic = Diagnostic(
+        rule_id=RuleId.ORPHAN,
         message="orphan",
-        severity=_models.Severity.ERROR,
+        severity=Severity.ERROR,
         path=Path("archive.md"),
     )
 
-    result = _exceptions.apply_exceptions(
+    result = apply_exceptions(
         diagnostics=(diagnostic,),
         config=config,
         today=date(2026, 8, 2),
@@ -42,7 +45,7 @@ def test_expired_exception_does_not_suppress() -> None:
 
 
 def test_unused_exception_is_not_reported_during_partial_run() -> None:
-    config = _config.ApplicationConfig.model_validate(
+    config = ApplicationConfig.model_validate(
         {
             "exceptions": [
                 {
@@ -55,11 +58,10 @@ def test_unused_exception_is_not_reported_during_partial_run() -> None:
         }
     )
 
-    result = _exceptions.apply_exceptions(
+    result = apply_exceptions(
         diagnostics=(),
         config=config,
         report_unused=False,
-        enabled_rules={"MDR101"},
     )
 
     assert result.health == ()
@@ -87,8 +89,8 @@ reason = "The old workaround is no longer needed."
         encoding="utf-8",
     )
 
-    assert _cli.main(["check", "."]) == 0
+    assert main(["check", "."]) == 0
     assert "MDR202" in capsys.readouterr().out
 
-    assert _cli.main(["check", "README.md"]) == 0
+    assert main(["check", "README.md"]) == 0
     assert "MDR202" not in capsys.readouterr().out
