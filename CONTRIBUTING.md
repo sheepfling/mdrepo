@@ -7,7 +7,7 @@ see [Development](README.md#development).
 
 **Keep Python 3.10 as the minimum.** The [compatibility exception](docs/design.md#python-compatibility)
 covers version-specific syntax and tooling. Use [`_compat`](src/mdrepo/_compat.py) for
-TOML and string enums. Keep the tested [`gitignore-walk` version pinned](docs/gitignore.md)
+TOML, string enums and typing backports. Keep the tested [`gitignore-walk` version pinned](docs/gitignore.md)
 between deliberate upgrades.
 
 ## Review the consumer contract
@@ -15,14 +15,26 @@ between deliberate upgrades.
 - Check the [public API](docs/sdc/README.md#s7-python-api-and-visibility) as an external
   caller. For example, `GitIgnoreDecision` must be importable from
   [`mdrepo.gitignore`](docs/gitignore.md#python-api) even if its implementation moves.
-- Follow the [record and collection rules](docs/python-engineering-policy.md#56-named-records-and-collection-semantics).
+- Follow the [record and collection rules](docs/python-engineering-policy.md#records-and-collection-semantics).
   A case lookup has distinct fields. A batch of ignore decisions has one repeated role.
   Preserve the [traversal protocol and snapshot guarantees](docs/design.md#records-and-ownership).
-- Check [copying and identity](docs/python-engineering-policy.md#57-object-copying-identity-and-reconstruction).
+- Check [copying and identity](docs/python-engineering-policy.md#mutability-equality-and-copying).
   Reuse unchanged findings. When overriding severity, retain the edit and its original
   span. Suppression must remove any proposed edit.
 - For validated configuration follow [`_ConfigModel`](src/mdrepo/_config.py). Exercise
   model construction and the CLI with valid input, malformed input and defaults.
+
+## Review dependencies and types
+
+- Follow the [module boundaries](docs/design.md#module-dependencies). Check new imports
+  in both directions. When a shared type needs a consumer, move the behavior to its owner
+  or pass the dependency through an explicit contract.
+- Keep imports eager and at module scope. Review any local, conditional, deferred or
+  dynamic import against the [import policy](docs/python-engineering-policy.md#4-module-architecture-and-imports).
+  Document the runtime need. Check that annotations resolve and schemas still build.
+- Use `Self` when construction or replacement preserves a subclass. Test a subclass at
+  runtime and let Pyright check the inferred return type. For a one-pass input, try an
+  iterator. Check record equality and generated constructors before adding custom behavior.
 
 ## Changing a rule
 
@@ -50,12 +62,15 @@ pushing. Use the supported minimum when checking compatibility.
 | Change                                  | Focused check                                                                                 |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Python API                              | `python -m pytest -q tests/src/test_package_surface.py`                                       |
+| Module dependencies                     | `python -m pytest -q tests/src/test_architecture.py`                                          |
 | Installed wheel consumer                | `python -m scripts.check_build`                                                               |
 | Signatures and public type completeness | `python -m scripts.check_pyright`                                                             |
 | Rule selection and configuration        | `python -m pytest -q tests/src/test_effective_rules.py tests/src/test_config_edges.py`        |
 | Specification and examples              | `python -m pytest -q tests/scripts/test_sdc.py tests/scripts/test_documentation_contracts.py` |
 
-Ruff checks annotations, public docstrings and export ordering. Pyright checks types.
+Ruff checks annotations, public docstrings and export ordering. Ruff 0.12 or newer
+enforces [`PLC0415`](https://docs.astral.sh/ruff/rules/import-outside-top-level/) for local imports.
+Pyright checks types. The dependency test includes imports inside conditional blocks.
 The build check creates a temporary environment outside the checkout. It installs the
 wheel and its dependencies, runs [a public consumer](scripts/wheel_consumer.py) and
 type-checks that example using the temporary interpreter. Dependency installation needs

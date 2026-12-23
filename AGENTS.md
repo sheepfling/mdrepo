@@ -11,7 +11,10 @@ Before implementing or reviewing a change, read the
   version differences. Revisit the minimum only as an explicit compatibility change.
 - Check the public import path of every exposed type. Keep ordinary import names.
   Use `__all__` to declare exports.
-- Name distinct values, including nested records. Keep homogeneous collections in
+- Keep [dependencies](docs/design.md#module-dependencies) acyclic. Import at module
+  scope. Fix dependency direction before considering a local import or a
+  `TYPE_CHECKING` guard. Document any permitted exception.
+- Use named construction and attribute access for records. Keep collections in
   their natural form. Justify conversions and copies by a contract or ownership need.
 - Parse rule IDs once. Keep feature settings with rule metadata and use the same
   decisions for execution, inspection and reporting.

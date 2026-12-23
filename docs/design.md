@@ -58,6 +58,24 @@ its findings and open questions for user testing.
 
 No network request or subprocess invocation of another checker occurs in this flow.
 
+## Module dependencies
+
+- `_compat` isolates interpreter differences. `_models` owns shared domain records,
+  `_overrides` handles TOML overrides and `_config` builds validated models. Keep these
+  contracts and package metadata independent of the code that consumes them.
+- `_engine` coordinates discovery, parsing, resolution, graph analysis, rules and
+  exceptions. The public `gitignore` adapter can be used independently of the engine.
+- `__main__` invokes `_cli`. The CLI coordinates the engine, fixes, `_inspection` and
+  `_reporting`. Discovery raises errors with the original path. The CLI escapes control
+  characters when displaying them. Keep presentation imports out of the engine and its
+  dependencies. Development scripts may consume the package. The package must run
+  without the scripts or tests.
+
+The [dependency test](../tests/src/test_architecture.py) builds a graph from source imports
+in the package and development scripts. It checks for cycles and reversed dependencies
+even inside conditional blocks. Runtime-selected modules require separate review.
+Use eager module imports here. No current feature requires deferred loading.
+
 ## Rule configuration
 
 Configuration parsing turns selectors, severity keys and exception rules into
@@ -158,10 +176,15 @@ Python 3.12 baseline. Raising the minimum would break installation for existing
 3.10 and 3.11 consumers. Keep package metadata, Ruff, Pyright and the CI matrix
 aligned with the supported minimum.
 
-Use syntax understood by 3.10. Defer native `type` statements and type parameters
-until the minimum reaches 3.12. The TOML reader and string enum fallbacks live in
-`mdrepo._compat`. Keep those fallbacks while supporting 3.10. Raising the minimum
-requires an explicit breaking change.
+Keep syntax parseable on 3.10. Use `TypeAlias` and `get_args(Alias)` for direct literal
+aliases such as the CLI's graph formats. Defer native `type` statements, type parameters
+and `Alias.__value__` until the minimum reaches 3.12.
+
+[`mdrepo._compat`](../src/mdrepo/_compat.py) selects the TOML reader, string enum and
+typing support at module scope. Python 3.10 uses `tomli` and `typing_extensions` for
+`Self` and the matching `TypedDict` and `NotRequired` implementations. These dependencies
+are required on 3.10. From 3.11 the standard library supplies them. Reassess the fallbacks
+only when explicitly raising the minimum as a breaking change.
 
 ## Public import boundary
 

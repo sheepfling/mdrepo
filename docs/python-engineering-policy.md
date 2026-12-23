@@ -1,374 +1,312 @@
 # Python Engineering Policy
 
-## 1. Purpose and scope
+## 1. Scope and principles
 
-Apply this policy to Python code, tests, tooling and reviews. Aim for explicit, stable,
-statically analyzable contracts. Preserve domain meaning, prevent invalid states where practical
-and give each invariant one owner. Prefer straightforward solutions with minimal duplication.
+This policy governs Python API design, typing, architecture, domain modeling, documentation
+and implementation. **Must** denotes a requirement, **should** an expected practice unless
+justified otherwise, and **may** a permitted choice. Document exceptions to requirements.
 
-**Must** means mandatory. **Should** means expected unless there is a concrete reason to deviate.
-**May** permits a choice. Direct requirements and prohibitions are mandatory. Preferences
-describe expected practices. See [compatibility and exceptions](#13-compatibility-and-policy-exceptions).
+Prefer explicit contracts, broad inputs, precise outputs, validated domain types and named
+records. Give each invariant one owner. Favor native language and framework mechanisms.
+Make invalid states unrepresentable where practical. Avoid accidental complexity, redundant
+validation and speculative abstractions.
 
-## 2. Python version and language features
+## 2. Python baseline and tooling
 
-Projects must declare their minimum Python version. The standard baseline is 3.12 or newer.
-Metadata, linting, static analysis, CI and development tools must agree. All syntax must work
-on the declared minimum. Prefer current, native language features over legacy or custom equivalents.
+- Declare a minimum of Python 3.12 or newer. Align package metadata, Ruff, Pyright, CI
+  and development tools with that minimum.
+- Prefer modern supported syntax and APIs. Never introduce syntax that the minimum
+  interpreter cannot parse.
+- Enforce mechanical requirements with linting and strict static analysis. Test and review
+  semantic contracts, invariants and dependency direction. Tool visibility heuristics can
+  differ from the supported API declared in `__all__`.
+- Resolve legitimate findings. Scope and justify necessary suppressions. Avoid blanket
+  activation of Ruff's `TC` rules and fixes that introduce unnecessary typing guards.
 
 **mdrepo intentionally supports Python 3.10.** The [compatibility exception](design.md#python-compatibility)
-covers the baseline and version-dependent syntax in sections 4 and 12. Keep the minimum in
-place unless an explicit breaking change revises it.
+covers the baseline, tooling and version-specific features in this policy. Keep `>=3.10`,
+`py310` and `3.10` in [pyproject.toml](../pyproject.toml) until an explicit compatibility
+change. The following reference configuration applies to projects starting at 3.12.
+
+```toml
+[project]
+requires-python = ">=3.12"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+extend-select = ["D", "UP", "RUF022", "PLC0415"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+```
 
 ## 3. Public API and visibility
 
-### 3.1 Public API declaration
-
-Every public module must declare a static, explicit, alphabetically ordered `__all__` immediately
-after imports and before other definitions. Include all intentional exports and re-exports.
-Do not compute the list at runtime. Names outside it carry no support commitment.
-
-### 3.2 Public API types
-
-Parameters, results, public attributes and aliases are part of the supported contract.
-Every type consumers need to name, construct or implement must have a public import path.
-Check nested types, callbacks, constructors and properties too. An intentional re-export
-may expose an internal definition. Prefer the supported path in annotations unless it would
-create a cycle or unnecessary coupling. Existing public paths suffice, including standard
-library and third-party paths. Avoid re-exporting a type everywhere it appears.
-
-### 3.3 Internal implementation
-
-Prefix internal modules and packages with `_` and mark module-private definitions similarly
-where appropriate. Internal modules may omit `__all__`. Internal sharing alone never warrants
-promotion to the public API. Implementation types may stay private when callers need no direct
-access. Visibility defines support commitments without restricting runtime access.
-
-### 3.4 Imports
-
-Use conventional import names and standard aliases, including for internal dependencies.
-Do not add underscore aliases solely to hide imports. Prefer direct imports from supported
-modules and avoid needless indirection.
-
-### 3.5 Package initializers
-
-An initializer providing a package API must define `__all__`. Empty initializers are acceptable.
-Add package-level re-exports only when they improve the API.
-
-### 3.6 Consumption and compatibility
-
-Use other packages through their supported public APIs. A package may access its own internals.
-Incompatible changes to supported import paths, signatures and exposed types are breaking.
-Private implementation details may change while supported behavior remains intact.
-
-## 4. Static typing
-
-### 4.1 General requirements
-
-Fully annotate parameters, return values, model fields and public attributes. Conventional
-`self` and `cls` may be inferred. Use precise annotations consistent with runtime behavior.
-Prefer inference for obvious local variables. Avoid `Any` and reserve `object` for genuinely
-arbitrary values. Never add a cast, suppression or artificial typing construct solely to
-silence a legitimate type error.
-
-### 4.2 Type aliases and generics
-
-Where the supported minimum permits, use the Python 3.12 `type` statement and native type
-parameters for aliases, functions and classes. Avoid legacy `typing.TypeAlias` and implicit
-aliases where that syntax is available. In mdrepo, keep declarations parseable on 3.10.
-
-Use PascalCase and prefix private aliases with `_`. Export supported aliases through
-`__all__`. Use aliases to capture concepts or remove meaningful repetition. Avoid merely
-renaming a simple type. Never use modern aliases as constructors, base classes or runtime
-type-checking targets. Choose `NewType` or a dedicated class for nominal distinctions.
-Incompatible public alias changes are breaking.
-
-### 4.3 Input type generality
-
-Accept the broadest input that supplies the required behavior. Prefer read-only
-`collections.abc` interfaces. Require mutation or a specific representation only when the
-operation depends on it. Normalize once when needed. Avoid abstractions and conversions that
-add no useful flexibility.
-
-| Capability                                             | Interface                                 |
-| ------------------------------------------------------ | ----------------------------------------- |
-| Iterate or consume an iterator                         | `Iterable[T]` or `Iterator[T]`            |
-| Length alone                                           | `Sized`                                   |
-| Iteration, membership and length                       | `Collection[T]`                           |
-| Ordered indexing or sequence mutation                  | `Sequence[T]` or `MutableSequence[T]`     |
-| Key lookup or mapping mutation                         | `Mapping[K, V]` or `MutableMapping[K, V]` |
-| Set operations                                         | `collections.abc.Set[T]`                  |
-| A structural contract missing from existing interfaces | `typing.Protocol`                         |
-
-### 4.4 Return type precision
-
-Preserve domain types and all intended guarantees. Prefer a concrete result when its
-representation and capabilities are guaranteed. Use an abstract interface when representation
-is incidental or supported capabilities are deliberately limited. Narrowing inputs or
-weakening outputs can break consumers.
-
-## 5. Domain modeling and invariant enforcement
-
-### 5.1 Semantic types
-
-Use domain types for identifiers and meaningful constraints. Prefer `Literal` for small fixed
-choices, enums for reusable closed sets and validated types for extensible identifiers.
-Reject unknown members of closed domains. Keep ordinary primitives where they suffice.
-
-### 5.2 Parsing and validation
-
-Accept general input at boundaries and parse it into validated domain values. Establish
-invariants at construction, centralize them and retain the refined type downstream.
-Avoid duplicate checks. Validation alone is appropriate for relationships between existing
-values or when no refinement is useful. `NewType` provides static distinction only. Use a
-value object for runtime constraints, encapsulation or domain behavior.
-
-### 5.3 Structured data
-
-Use `TypedDict` for fixed dictionary shapes needing static checks, dataclasses for lightweight
-records and Pydantic for runtime validation, parsing, serialization or schemas. Unrestricted
-mappings are appropriate only for genuinely dynamic data.
-
-### 5.4 State and outcomes
-
-Prefer explicit variants for mutually exclusive outcomes and discriminated unions when
-runtime discrimination matters. Avoid unrelated optional fields that allow contradictory or
-incomplete states. Keep results structured until serialization or presentation.
-
-### 5.5 Mutability
-
-Separate mutable entities from immutable values. Prefer immutable values when changes could
-invalidate an invariant. Avoid unintended sharing. Read-only interfaces constrain supported
-operations. Runtime immutability requires immutable contents too. Frozen objects are shallow,
-and `Final` checks reassignment statically.
-
-### 5.6 Named records and collection semantics
-
-Distinct roles must have named fields, including multiple return values, nested records and
-collection elements. Do not encode records in anonymous fixed-length tuples or rely on
-comments or unpacking to explain positions. Prefer dataclasses, Pydantic for validated
-schemas, or at least a `NamedTuple` when callers need tuple behavior. Positional forms may
-remain at boundaries for external APIs, established protocols, mathematical representations
-or intentional interoperability.
-
-Use `tuple[T, ...]` for an immutable collection of values sharing a role. Identical element
-types alone do not make a record homogeneous. Tuple contents may be mutable or unhashable.
-
-Preserve the natural representation when it satisfies the output contract. Return an existing
-list when ownership and encapsulation allow it. Convert collections only for a concrete need
-such as stable membership, snapshots, normalization, interoperability or hashability.
-Avoid needless allocation and materialization. Distinguish ownership from read-only access
-and immutability. Incompatible changes to public records and collection representations
-are breaking.
-
-### 5.7 Object copying, identity and reconstruction
-
-Reuse stable immutable values. Copy only for independent identity, isolation of mutable state
-or a snapshot. Document supported snapshot semantics. Preserve dynamic types unless conversion
-is intentional. Avoid helpers that merely hide unnecessary copies.
-
-Prefer native copying mechanisms. `dataclasses.replace` runs initialization and shares unchanged
-fields. Use it for actual changes or intentional reconstruction. Pydantic `model_copy` may be
-used for trusted data. Updates passed to `model_copy(update=...)` bypass validation.
-Avoid redundant construction checks on already valid values.
-
-Choose shallow or deep copying deliberately. Deep copying requires a need for recursive
-isolation. Copying alone guarantees neither validation nor deep immutability. Keep serialization
-separate. Never use `asdict`, `model_dump` or a round trip through an unrestricted mapping
-just to clone a typed value.
-
-## 6. Domain behavior and declarative dispatch
-
-### 6.1 Domain ownership
-
-Keep behavior, settings and metadata close to their owning definitions. Maintain one
-authoritative declaration of relationships and configuration dependencies. Adding a rule
-should not require synchronizing unrelated conditionals, registries and messages.
-
-### 6.2 Dispatch
-
-Prefer mappings, registries or metadata for behavior chosen by identifier. Preserve evaluation
-order and explicitly handle unsupported identifiers when required. Use a simple conditional
-when it communicates the decision better. Avoid abstractions that merely relocate branches.
-
-### 6.3 Diagnostics
-
-Keep diagnostics structured and typed through processing. Separate data from presentation.
-Consumers must be able to obtain machine-readable details without parsing human messages.
-
-## 7. Constructor and implementation design
-
-### 7.1 Constructor contracts
-
-Prefer native argument binding and generated constructors. Use explicit fully typed signatures
-when parameters are known. Favor keywords for numerous or easily confused arguments and
-named constructors for specialized workflows. Avoid reimplementing positional, keyword,
-duplicate and missing argument handling. Convenience alone does not justify overriding a
-generated constructor.
-
-### 7.2 Static and runtime consistency
-
-Keep one implementation when it can satisfy both static and runtime requirements.
-`TYPE_CHECKING` imports may break cycles or avoid runtime dependencies. Do not substitute
-a signature under `TYPE_CHECKING` that misrepresents runtime construction or method behavior.
-
-### 7.3 Framework integration
-
-Prefer native framework construction, validation and serialization. Bypasses need concrete
-justification. Avoid metaprogramming, workarounds and duplicate signatures. Isolate and
-document any compatibility mechanism needed to preserve public behavior.
-
-### 7.4 Simplicity
-
-Prefer idiomatic, explicit code. Add abstractions only for demonstrated benefits in
-correctness, clarity, reuse or maintenance. Avoid speculative infrastructure, synchronized
-copies of a contract and information already expressed by the language or framework.
-
-## 8. Dataclasses and value objects
-
-Prefer dataclasses for lightweight records, `frozen=True` for values, `slots=True` where
-compatible and `kw_only=True` when positional construction could be ambiguous. Use generated
-constructors where adequate, `default_factory` for mutable defaults and `__post_init__` for
-invariants beyond field types. Put shared constraints in reusable domain types. A frozen
-dataclass can still contain mutable members.
-
-## 9. Pydantic v2 models
-
-### 9.1 Model definitions
-
-Use Pydantic v2 APIs, fully annotated fields and `ConfigDict`. Avoid deprecated v1 APIs
-and nested `Config` classes. Prefer native construction. All public API, typing and
-documentation requirements apply to public models.
-
-### 9.2 Field declarations
-
-Prefer `Annotated[T, Field(...)]` for metadata and constraints. Public fields must have a
-meaningful `Field(description=...)`. Required fields must omit default assignments and must
-never use ellipsis to mark requiredness. Nullability and omission are independent. Assign
-static defaults outside `Annotated`. Use assignment-form `Field` when constructor arguments
-such as aliases or factories need static checker support. Avoid redundant declarations.
+- Public modules must declare an explicit, static, alphabetically ordered `__all__`
+  immediately after imports. Include all intentional exports and re-exports. Other names
+  are unsupported.
+- Prefix internal modules and packages with `_`, and module-private definitions where
+  appropriate. Internal modules may omit `__all__`.
+- Public signature types, attributes and aliases form part of the API. Every type consumers
+  must reference, construct or implement needs a supported public import path. Check nested
+  types, callbacks, constructors and properties. Opaque implementation types may stay private.
+- A public re-export may expose a private implementation. A reference alone requires no
+  re-export. Existing standard library and third-party public paths suffice.
+- Prefer supported import paths without creating cycles. Use conventional import names
+  and aliases. Never add underscore aliases solely to hide imports.
+- Package-level re-exports are optional. Initializers providing an API must define
+  `__all__`. Empty initializers are acceptable.
+- Use only other packages' supported APIs. A package may access its own internals.
+  Visibility conventions define support commitments without restricting runtime access.
+
+## 4. Module architecture and imports
+
+- Keep modules cohesive and first-party dependencies explicit, directional and acyclic.
+  Shared contracts must never depend on their consumers. Resolve cycles by moving
+  responsibilities, extracting shared domain definitions or inverting dependencies.
+  Avoid catch-all modules and unnecessary fragmentation.
+- Declare imports unconditionally at module scope by default. Imports inside functions,
+  methods, constructors and properties are prohibited unless a concrete integration or
+  runtime requirement is documented.
+- Select dependencies conditionally only at application entry points, in CLI layers,
+  at composition roots or at integration boundaries. Keep imports at module scope where
+  possible. Pass selected implementations through explicit contracts. Handle unavailable
+  optional features explicitly. Never suppress missing required dependencies.
+- Prefer eager imports. Defer loading only for a concrete operational benefit. Never
+  defer imports to hide cycles or make required dependencies optional. Avoid custom proxies,
+  hooks and local-import workarounds.
+- Prefer runtime imports. Review every `TYPE_CHECKING` guard. Permit one only for a
+  justified optional dependency, third-party constraint or specialized typing integration.
+  Lint preferences and annotation-only use are insufficient reasons.
+- Reserve dynamic imports for modules selected at runtime, such as plugins. Isolate them
+  behind typed contracts at integration boundaries.
+- Forward references and deferred annotations must preserve dependency visibility,
+  runtime annotation resolution, framework introspection, validation and schema generation.
+
+### Forward-compatible lazy imports
+
+When deferred loading is justified and the project supports Python before 3.15, use
+[PEP 810](https://peps.python.org/pep-0810/). Place `__lazy_modules__` after future imports
+and before ordinary imports. Use an explicit, static, alphabetically ordered list of fully
+qualified module names.
+
+```python
+__lazy_modules__ = ["numpy", "scipy.optimize"]
+
+import numpy as np
+from scipy.optimize import minimize
+```
+
+Earlier interpreters import eagerly. Python 3.15 can defer the listed imports. Prefer
+native syntax once the project's minimum reaches 3.15.
+
+```python
+lazy import numpy as np
+lazy from scipy.optimize import minimize
+```
+
+Verify correctness with both eager and deferred loading, including initialization side
+effects and the timing of import failures.
+
+## 5. Static typing
+
+- Fully annotate parameters, return values, model fields and public attributes. Infer
+  `self`, `cls` and obvious locals. Keep annotations accurate at runtime.
+- Avoid `Any`, `object`, casts and suppressions when a meaningful type or a correct
+  implementation is available. Use `object` for genuinely arbitrary inputs.
+- Use built-in generics such as `list[T]`, `dict[K, V]`, `set[T]` and `tuple[T, ...]`,
+  `collections.abc` interfaces and `T | None` or `A | B`. Avoid deprecated `typing`
+  collection aliases, `Optional` and `Union`.
+- Declare aliases with `type` and generics with native type parameters where supported.
+  Use PascalCase and prefix private aliases with `_`. Export public aliases through
+  `__all__`. Introduce aliases for domain meaning or meaningful repetition. Never use
+  modern aliases as constructors, base classes or runtime type-checking targets.
+- Use `Self` when an instance or class method preserves the receiver's dynamic type,
+  including construction via `cls`. Ensure supported subclass constructors are compatible.
+  Use a concrete return type when that is the actual guarantee.
+- Prefer `Literal` for a small closed set. For a direct modern literal alias, derive runtime
+  choices with `get_args(Alias.__value__)`. Introspection neither validates inputs nor
+  independently verifies the result statically. Prefer enums when identity or behavior matters.
+
+### Input and output contracts
+
+Accept the least restrictive interface that satisfies the operation and preserves domain
+invariants. Require mutation, ordering, sizing, indexing, repeatable iteration, hashability
+or a concrete representation only when needed. Normalize only when necessary. Use `Protocol`
+for structural requirements that existing interfaces cannot express.
+
+| Required input capability        | Preferred type                                                |
+| -------------------------------- | ------------------------------------------------------------- |
+| Iteration                        | `Iterable[T]`                                                 |
+| Iterator consumption             | `Iterator[T]`                                                 |
+| Membership                       | `Container[T]`                                                |
+| Length                           | `Sized`                                                       |
+| Iteration, length and membership | `Collection[T]`                                               |
+| Ordered indexing and slicing     | `Sequence[T]`                                                 |
+| Key-value access                 | `Mapping[K, V]`                                               |
+| Set semantics                    | `collections.abc.Set[T]`, optionally aliased as `AbstractSet` |
+| Mutation                         | `MutableSequence`, `MutableMapping` or `MutableSet`           |
+
+Return the most precise intentional guarantee. Use concrete types for supported
+representations and abstract interfaces when the representation is incidental. Use
+`Iterator[T]` for lazy single-pass results and `Generator` only when generator-specific
+behavior is exposed. A read-only interface can still refer to a mutable object.
+
+## 6. Domain modeling and validation
+
+- Use domain types for meaningful identifiers, constraints and invariants. Keep primitives
+  where sufficient. Use enums for closed domains and validated types for extensible
+  identifiers. Reject unknown identifiers when membership is required.
+- Parse external data into validated domain values at boundaries. Centralize invariant
+  enforcement in construction and retain the refined types downstream. Avoid repeated checks.
+- `NewType` supplies static distinction only. Use dedicated value objects for runtime
+  guarantees. Validation alone is appropriate for relationships between values or when
+  type refinement adds no benefit.
+- Prefer unions of valid outcomes to combinations of optional fields that allow conflicting
+  or incomplete states. Use discriminated unions when runtime discrimination is needed.
+- Preserve domain objects until serialization. Keep transport representations separate
+  and use native serializers or explicit boundary adapters.
+
+### Records and collection semantics
+
+- Give distinct values named fields, including nested records and collection elements.
+  Do not use anonymous fixed-length tuples for records or multiple return values.
+- Prefer keyword-only dataclasses for lightweight records and Pydantic models for
+  validated or serialized schemas. Construct by name and use attribute access.
+- Reserve `NamedTuple` and fixed-length positional forms for intentional interoperability,
+  external protocols or mathematical representations. Keep these at boundaries where
+  practical. Field order is contractual when positional behavior is supported.
+- Reserve `TypedDict` for intentional dictionary contracts such as external APIs,
+  serialization, framework integration or typed `**kwargs` forwarding with `Unpack`.
+  Prefer explicit keyword parameters in owned signatures. Use `Required` and `NotRequired`
+  to distinguish key presence from nullability. Avoid duplicating authoritative schemas.
+  `TypedDict` performs no runtime validation.
+- Use unrestricted mappings only for genuinely dynamic keys. Avoid making a domain object
+  mimic a mapping or sequence just for serialization.
+- Use `tuple[T, ...]` for homogeneous immutable collections whose elements share one role.
+  Preserve natural collection representations. Convert lists to tuples or sets to frozensets
+  only when the contract calls for it. Return existing collections when ownership allows.
+
+### Mutability, equality, and copying
+
+- Distinguish mutable entities from immutable values. Prefer immutability when needed to
+  protect invariants. Neither frozen objects nor tuples guarantee recursive immutability
+  or hashability. `Final` prevents reassignment statically.
+- Prefer generated value equality. Disable it only for intentional alternative semantics.
+  Equality, hashing, indexing, iteration, length and truthiness must reflect domain meaning.
+  Avoid unintended cross-type equality.
+- Reuse stable immutable objects. Copy only for independent identity, state isolation or
+  snapshots. Document meaningful snapshot guarantees. Avoid unnecessary allocation and
+  materialization.
+- Prefer native copying mechanisms. `dataclasses.replace` runs initialization and shares
+  unchanged fields. Pydantic `model_copy(update=...)` does not validate updates. Deep-copy
+  only when recursive isolation is necessary.
+- Preserve dynamic type identity unless conversion is intentional. Never use `asdict`,
+  `model_dump` or serialization round trips as general-purpose copying mechanisms.
+  Avoid redundant reconstruction, repeated validation and helpers that merely hide them.
+
+## 7. Implementation and domain behavior
+
+- Give rules, configuration dependencies, identifiers and metadata one authoritative
+  representation. Keep behavior with its owner where practical.
+- Prefer registries or mappings for repetitive identifier-driven dispatch when clearer.
+  Preserve evaluation order and handle unsupported identifiers explicitly. Keep simple
+  conditionals when they are clearer.
+- Return structured diagnostics for programmatic use. Separate data from presentation.
+  Never require consumers to parse messages to recover structure.
+- Prefer native or generated constructors and explicit typed signatures. Use keyword-only
+  parameters for numerous or ambiguous arguments and named constructors for specialized inputs.
+- Avoid custom argument binding, divergent static and runtime signatures, and framework
+  constructor overrides for convenience. Isolate and document required compatibility adapters.
+- Access known fields directly through typed attributes. Reserve reflection for genuinely
+  generic behavior. Avoid duplicating validation through both reflection and explicit code.
+- Introduce abstractions for demonstrable gains in correctness, clarity, reuse or
+  maintainability. Avoid speculative infrastructure, redundant declarations and mechanisms
+  that merely relocate complexity.
+
+## 8. Dataclasses and Pydantic v2
+
+### Dataclasses
+
+Prefer dataclasses for lightweight records and values. Use `kw_only=True` for named
+construction, `slots=True` where compatible and `frozen=True` for immutable values.
+Prefer generated constructors. Use `default_factory` for mutable defaults. Check aggregate
+invariants in `__post_init__` and centralize reusable constraints in domain types.
+
+### Pydantic v2
+
+- Use v2 APIs, fully annotated fields, `ConfigDict` and native constructors. Avoid legacy
+  nested `Config` classes and deprecated APIs.
+- Prefer `Annotated[T, Field(...)]` for constraints and metadata. Give public fields
+  meaningful descriptions. Omit assignments and ellipses for required fields. Assign
+  static defaults normally. Nullability and omittability are independent.
+- Use assignment-form `Field` for constructor metadata such as `default_factory` and
+  `alias` when needed for static inference.
+- Ordinary mutable defaults are acceptable where Pydantic guarantees independent values.
+  Use factories for generated or independently constructed values. Enable default
+  validation unless there is a documented reason to opt out.
+- Prefer `extra="forbid"` for controlled schemas and `frozen=True` for immutable values.
+  Use `validate_assignment=True` where mutation must preserve invariants and strict
+  validation where coercion is undesirable.
+- Prefer declarative constraints. Use `field_validator` for individual fields and
+  `model_validator` for aggregate invariants. Fully annotate validators and avoid
+  side effects and redundant validation.
+- Use `model_validate` or `model_validate_json` for inputs, `model_dump` or
+  `model_dump_json` for serialization and `model_json_schema` for schemas. Reserve
+  `model_construct` for trusted, already validated data. Preserve serialization
+  semantics and keep internal fields out of public schemas.
+
+These independent declarations illustrate required, nullable, omittable and generated values.
 
 ```python
 name: Annotated[str, Field(description="Application name.")]
 enabled: Annotated[bool, Field(description="Enable processing.")] = True
 label: Annotated[str | None, Field(description="Display label.")]
-subtitle: Annotated[str | None, Field(description="Secondary display text.")] = None
+optional_label: Annotated[str | None, Field(description="Display label.")] = None
+tags: Annotated[list[str], Field(description="Assigned tags.")] = []
 id: UUID = Field(default_factory=uuid4, description="Unique identifier.")
 ```
 
-### 9.3 Defaults
+## 9. Exceptions
 
-Defaults must satisfy field constraints. Enable default validation unless a documented
-reason prevents it. Ordinary mutable collection defaults may use Pydantic's per-instance
-copying guarantee. Use a factory for generated, computed or independently constructed
-values. Never evaluate dynamic defaults at class definition time.
+Public exception types, inheritance and documented diagnostic attributes are API contracts.
+Prefer meaningful categories and structured diagnostic data separate from human-readable
+messages. Keep diagnostic payloads logically immutable using `Final`, read-only properties,
+defensive copies or immutable collections according to the enforcement required.
 
-### 9.4 Configuration
+Never freeze exception instances or interfere with tracebacks, chaining or notes. Preserve
+causes when translating exceptions and avoid unnecessary wrappers.
 
-Prefer `extra="forbid"` for controlled schemas and `frozen=True` for configuration and values.
-Use `validate_assignment=True` where mutation must preserve validation. Choose strictness
-according to the model's responsibilities and where coercion would be inappropriate.
+## 10. Documentation and compatibility
 
-### 9.5 Validation
+- Public modules, classes, functions, methods and properties must have Google-style
+  docstrings. Document package-level APIs, public models and constructors. The class
+  docstring can cover construction. Unchanged overrides may inherit documentation.
+  Empty initializers and private definitions need docstrings only where useful.
+- Use concise single-line docstrings when sufficient. Explain relevant behavior,
+  constraints, exceptions, side effects and guarantees. Avoid repeating annotations
+  and adding empty sections. Public Pydantic field descriptions must explain meaning.
+- Treat incompatible changes to supported import paths, signatures, types, input acceptance,
+  output guarantees, record fields, positional order, dictionary keys, validation, defaults,
+  requiredness, exception contracts and serialization as breaking changes.
+- Preserve supported contracts. Incidental implementation details may change. Isolate and
+  document required compatibility mechanisms and policy exceptions. Reassess them when
+  their original constraints disappear.
 
-Prefer declarative constraints. Use fully typed `field_validator` methods for individual
-fields and `model_validator` for relationships. Avoid redundant checks and unintended side
-effects. Use shared validated types for recurring invariants.
+## 11. Review checklist
 
-### 9.6 Serialization
+Before accepting an implementation, verify that the following statements hold.
 
-Validate external data with `model_validate` or `model_validate_json`. Keep typed models
-until serialization. Use `model_dump` or `model_dump_json` for output and `model_json_schema`
-for schemas. Use `model_construct` only with trusted, already validated data. Preserve
-supported serialization behavior when replacing mechanisms.
-
-### 9.7 Compatibility
-
-Incompatible changes to supported field types, requiredness, defaults, constraints,
-aliases, schemas or serialization are breaking changes. Keep internal implementation
-fields out of public schemas.
-
-## 10. Exceptions and error contracts
-
-### 10.1 Design
-
-Public exceptions are supported API. Prefer meaningful exception classes for distinct
-failure categories. Provide structured diagnostic attributes and keep them logically
-immutable after construction. Use read-only interfaces, immutable contents, defensive
-copies, `Final` or properties as the required isolation and enforcement warrant.
-
-### 10.2 Runtime behavior
-
-Never freeze exceptions or restrict standard traceback handling, chaining or notes.
-Chain the underlying cause explicitly when translating a failure where appropriate.
-Avoid wrappers that simply rename an adequate exception.
-
-### 10.3 Compatibility
-
-Document public exceptions and diagnostic attributes. Incompatible changes to types,
-inheritance or documented diagnostics are breaking. Keep presentation separate from
-machine-readable data.
-
-## 11. Documentation
-
-### 11.1 Coverage
-
-Supported public modules, classes, functions, methods, properties and packages offering
-an API must have docstrings. Document constructors on the class or constructor. Overrides
-may inherit unchanged contracts. Empty initializers need no docstring. Internal documentation
-may be omitted where decisions and constraints are obvious.
-
-### 11.2 Style
-
-Use Google-style docstrings. A single line may suffice. Cover behavior, arguments,
-results, exceptions, side effects and constraints where relevant. Describe supported
-behavior accurately. Avoid boilerplate, empty sections and restating obvious annotations.
-
-### 11.3 Models and schemas
-
-Public models must have class docstrings. Describe each public Pydantic field's meaning
-and explain domain invariants that types and constraints cannot express.
-
-## 12. Tooling and enforcement
-
-### 12.1 Project configuration
-
-Keep `requires-python`, Ruff's target, Pyright's version and development tools aligned.
-The standard reference is `>=3.12`, `py312` and `3.12`. For this repository use `>=3.10`,
-`py310` and `3.10` as declared in [pyproject.toml](../pyproject.toml). Use strict Pyright
-and Ruff's Google docstring, modernization and sorted export checks.
-
-### 12.2 Automated enforcement
-
-Automate mechanical rules with linting, static analysis and focused tests. Account for
-differences between tool visibility heuristics and declared exports. Resolve legitimate
-errors and justify any narrowly scoped suppression. Review semantic contracts, domain
-invariants and architecture directly. See the [verification commands](../CONTRIBUTING.md#review-and-verification).
-
-## 13. Compatibility and policy exceptions
-
-Preserve supported imports, signatures, types, validation, exceptions, record shapes,
-collection contracts and serialization unless a breaking change is intentional. Remove
-complexity that serves only unsupported internals. Document concrete justification for
-every mandatory deviation. Isolate exceptions where practical and revisit them when
-their constraints change. Departures from recommended practices need an actual requirement.
-
-## 14. Engineering review criteria
-
-- Can a consumer use the entire declared API through supported imports?
-- Do inputs require only necessary capabilities and do results retain their guarantees?
-- Are distinct roles named, invariants enforced once, invalid states excluded where practical
-  and domain types preserved?
-- Does each collection conversion or copy serve a specific ownership, identity, isolation,
-  interoperability or snapshot need?
-- Does one definition own each validation rule, dependency and dispatch decision?
-- Do annotations and documentation match runtime behavior and supported compatibility?
-- Does the implementation use native mechanisms and the simplest design that meets the need?
-
-## 15. Governing principles
-
-Declare public contracts explicitly. Accept broad inputs and promise precise outputs.
-Parse into meaningful types and keep them through processing. Exclude invalid states
-where practical. Give each decision one owner. Prefer convention and simplicity.
-Protect supported contracts while keeping implementation choices private. Name distinct
-values, group repeated values by role and copy only when the contract calls for it.
+- Public APIs and exposed types are explicit, documented and independently usable.
+- Dependencies are directional and visible. Import workarounds do not conceal cycles.
+- Inputs require only necessary capabilities. Outputs preserve intentional guarantees.
+- Domain invariants, named records and valid outcomes survive processing until serialization.
+- Collection conversions, copying, immutability, reflection and abstractions have a concrete purpose.
+- Static and runtime contracts agree. Native mechanisms are preferred and supported
+  compatibility is preserved.
