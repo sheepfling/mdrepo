@@ -34,7 +34,10 @@ def test_text_output_escapes_control_characters() -> None:
 
 
 def test_only_changed_diagnostics_are_reconstructed() -> None:
-    finding = _models.Diagnostic(
+    class Finding(_models.Diagnostic):
+        pass
+
+    finding = Finding(
         rule_id=_models.RuleId.MISSING_TARGET,
         severity=_models.Severity.ERROR,
         message="missing file",
@@ -42,12 +45,14 @@ def test_only_changed_diagnostics_are_reconstructed() -> None:
     )
     assert finding.with_severity(finding.severity) is finding
 
-    warning = finding.with_severity(_models.Severity.WARNING)
+    warning: Finding = finding.with_severity(_models.Severity.WARNING)
+    assert type(warning) is Finding
     assert warning.severity is _models.Severity.WARNING
     assert warning.path is finding.path
     assert finding.severity is _models.Severity.ERROR
 
-    suppressed = warning.suppressed("known")
+    suppressed: Finding = warning.suppressed("known")
+    assert type(suppressed) is Finding
     assert suppressed.suppressed("known") is suppressed
     assert suppressed.suppressed_by == "known"
     assert warning.suppressed_by is None

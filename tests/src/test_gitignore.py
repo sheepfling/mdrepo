@@ -25,6 +25,20 @@ def test_baseline_patterns_accept_one_pass_iterables(repository: RepositoryBuild
     assert page in walker.iter_files(ignored=True)
 
 
+def test_durability_factory_preserves_subclass_and_accepts_one_pass_patterns(
+    repository: RepositoryBuilder,
+) -> None:
+    class Policy(_durability.TargetDurabilityPolicy):
+        pass
+
+    page = repository.markdown("draft.md", "# Draft")
+    policy: Policy = Policy.from_repository(
+        root=repository.root, exclude_patterns=iter(["draft.md"])
+    )
+    assert type(policy) is Policy
+    assert policy.classify(page).mdrepo_excluded
+
+
 @pytest.mark.parametrize(
     ("pattern", "relative"),
     [

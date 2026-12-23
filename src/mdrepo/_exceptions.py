@@ -12,7 +12,7 @@ from gitignore_walk import matches_gitignore, parse_gitignore
 from mdrepo import _config, _models, _rules
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _ExceptionResult:
     """Visible, suppressed, and exception-health findings."""
 

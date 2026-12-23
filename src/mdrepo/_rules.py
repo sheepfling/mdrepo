@@ -175,7 +175,7 @@ RULES_BY_ID: Mapping[_models.RuleId, _RuleMetadata] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PolicyLink:
     """One editable policy destination with its local interpretation, when applicable."""
 
@@ -184,7 +184,7 @@ class PolicyLink:
     local: _resolution.LocalTargetResolution | None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RuleContext:
     """Read-only data supplied to every built-in rule."""
 
@@ -307,7 +307,6 @@ class _MissingLocalTargetRule(_Rule):
     metadata = RULES_BY_ID[_models.RuleId.MISSING_TARGET]
 
     def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             local = link.local
@@ -336,7 +335,6 @@ class _LocalTargetCaseRule(_Rule):
     metadata = RULES_BY_ID[_models.RuleId.TARGET_CASE]
 
     def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-
         diagnostics: list[_models.Diagnostic] = []
         for link in context.policy_links:
             local = link.local
@@ -361,7 +359,6 @@ class _NonDurableLocalTargetRule(_Rule):
     metadata = RULES_BY_ID[_models.RuleId.NON_DURABLE_TARGET]
 
     def _evaluate(self, context: RuleContext) -> list[_models.Diagnostic]:
-
         policy = _durability.TargetDurabilityPolicy.from_repository(
             root=context.root,
             exclude_patterns=context.config.exclude,

@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Sequence
 from itertools import chain
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypeAlias, TypedDict, get_args
 
 from mdrepo import (
     __version__,
@@ -26,6 +26,35 @@ from mdrepo import (
 )
 from mdrepo.gitignore import GitIgnoreError
 
+_GraphFormat: TypeAlias = Literal["text", "json", "dot"]
+
+
+class _Arguments(argparse.Namespace):
+    """Keep shared defaults on the final namespace so subparsers preserve global options."""
+
+    root: Path | None = None
+    config: list[Path] | None = None
+    set: list[str] | None = None
+    format: str | None = None
+    fail_on: str | None = None
+    select: list[str] | None = None
+    ignore: list[str] | None = None
+
+    # argparse supplies these attributes only on the commands that define them.
+    command: str
+    paths: list[str]
+    orphan_root: list[str] | None
+    standalone: bool
+    scope: str | None
+    show_suppressed: bool
+    summary: bool
+    dry_run: bool
+    diff: bool
+    explain: str | None
+    graph_format: _GraphFormat
+    rule_id: str | None
+    effective: bool
+
 
 class _CliError(RuntimeError):
     """Raised for invalid command combinations discovered after parsing."""
@@ -35,17 +64,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit status."""
 
     parser = _build_parser()
-    namespace = parser.parse_args(argv)
+    namespace = parser.parse_args(argv, namespace=_Arguments())
     try:
         if namespace.command == "init":
             return _init(namespace=namespace, stdout=sys.stdout)
         loaded = _load_for_namespace(namespace)
         return _dispatch(namespace=namespace, loaded=loaded, stdout=sys.stdout, stderr=sys.stderr)
+    except _files.FileDiscoveryError as error:
+        print(f"mdrepo: error: {_reporting.escape_text(str(error))}", file=sys.stderr)
+        return 2
     except (
         _CliError,
         _config.ConfigurationError,
         _engine.EngineError,
-        _files.FileDiscoveryError,
         _fixes.FixError,
         GitIgnoreError,
     ) as error:
@@ -197,7 +228,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     graph.add_argument(
         "--graph-format",
-        choices=["text", "json", "dot"],
+        choices=get_args(_GraphFormat),
         default="text",
         help="Graph serialization format.",
     )
@@ -229,30 +260,27 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
+def _load_for_namespace(namespace: _Arguments) -> _config.LoadedConfig:
     cwd = _prepare_inputs(namespace)
-    overrides = list(getattr(namespace, "set", []))
-
-    output_format = getattr(namespace, "format", None)
-    if output_format is not None:
-        overrides.append(f"output={json.dumps(output_format)}")
-    fail_on = getattr(namespace, "fail_on", None)
-    if fail_on is not None:
-        overrides.append(f"fail-on={json.dumps(fail_on)}")
-    for option in ("select", "ignore"):
-        values = getattr(namespace, option, None)
-        if values:
-            overrides.append(f"rules.{option}={json.dumps(values)}")
+    overrides = list(namespace.set or ())
+    if namespace.format is not None:
+        overrides.append(f"output={json.dumps(namespace.format)}")
+    if namespace.fail_on is not None:
+        overrides.append(f"fail-on={json.dumps(namespace.fail_on)}")
+    if namespace.select:
+        overrides.append(f"rules.select={json.dumps(namespace.select)}")
+    if namespace.ignore:
+        overrides.append(f"rules.ignore={json.dumps(namespace.ignore)}")
 
     return _config.load_configuration(
         cwd=cwd,
-        root_override=getattr(namespace, "root", None),
-        config_paths=getattr(namespace, "config", ()),
+        root_override=namespace.root,
+        config_paths=namespace.config or (),
         overrides=overrides,
     )
 
 
-def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> int:
+def _init(*, namespace: _Arguments, stdout: _reporting.TextWriter) -> int:
     roots = namespace.orphan_root or ()
     if any(not root.strip() for root in roots):
         raise _CliError("orphan roots must not be blank")
@@ -261,7 +289,7 @@ def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> in
 
     loaded = _config.load_configuration(
         cwd=Path.cwd(),
-        root_override=getattr(namespace, "root", None),
+        root_override=namespace.root,
         config_paths=[],
         overrides=[],
     )
@@ -322,11 +350,11 @@ def _starter_configuration(*, orphan_roots: Sequence[str], standalone: bool) -> 
     )
 
 
-def _prepare_inputs(namespace: argparse.Namespace) -> Path:
+def _prepare_inputs(namespace: _Arguments) -> Path:
     """Anchor explicit document paths before discovery can change their base."""
 
     cwd = Path.cwd()
-    if getattr(namespace, "root", None) is not None:
+    if namespace.root is not None:
         return cwd
 
     def anchor(value: str) -> str:
@@ -354,12 +382,12 @@ def _prepare_inputs(namespace: argparse.Namespace) -> Path:
 
 def _dispatch(
     *,
-    namespace: argparse.Namespace,
+    namespace: _Arguments,
     loaded: _config.LoadedConfig,
     stdout: _reporting.TextWriter,
     stderr: _reporting.TextWriter,
 ) -> int:
-    command = str(namespace.command)
+    command = namespace.command
     if command == "doctor":
         _inspection.write_doctor(loaded=loaded, requested=namespace.scope, stream=stdout)
         return 0
@@ -378,7 +406,7 @@ def _dispatch(
 
 def _check(
     *,
-    namespace: argparse.Namespace,
+    namespace: _Arguments,
     loaded: _config.LoadedConfig,
     stdout: _reporting.TextWriter,
     stderr: _reporting.TextWriter,
@@ -405,7 +433,7 @@ def _check(
 
 def _fix(
     *,
-    namespace: argparse.Namespace,
+    namespace: _Arguments,
     loaded: _config.LoadedConfig,
     stdout: _reporting.TextWriter,
     stderr: _reporting.TextWriter,
@@ -424,7 +452,7 @@ def _fix(
         fixes=fixes,
         root=loaded.root,
         encoding=loaded.model.encoding,
-        dry_run=bool(namespace.dry_run),
+        dry_run=namespace.dry_run,
     )
 
     if namespace.dry_run or namespace.diff:
@@ -474,7 +502,7 @@ def _fix(
 
 def _show_graph(
     *,
-    namespace: argparse.Namespace,
+    namespace: _Arguments,
     loaded: _config.LoadedConfig,
     stdout: _reporting.TextWriter,
 ) -> int:
@@ -502,7 +530,7 @@ def _show_graph(
             graph=result.graph,
             root=result.root,
             target=target,
-            graph_format=namespace.graph_format,
+            as_json=namespace.graph_format == "json",
             stream=stdout,
         )
         return 0
@@ -516,7 +544,7 @@ def _show_graph(
 
 
 def _show_rules(
-    *, namespace: argparse.Namespace, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter
+    *, namespace: _Arguments, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter
 ) -> int:
     rule_id = None
     if namespace.rule_id is not None:
@@ -530,8 +558,8 @@ def _show_rules(
         return _show_effective_rules(loaded=loaded, stdout=stdout, rule_id=rule_id)
 
     # Project selection controls checks. Only explicit filters narrow the catalog.
-    selected = loaded.model.rules.select if getattr(namespace, "select", None) else ()
-    ignored = loaded.model.rules.ignore if getattr(namespace, "ignore", None) else ()
+    selected = loaded.model.rules.select if namespace.select else ()
+    ignored = loaded.model.rules.ignore if namespace.ignore else ()
     if rule_id is not None:
         selected = (*selected, rule_id)
     catalog = [
@@ -630,7 +658,7 @@ def _write_graph(
     *,
     graph: _graph.DocumentGraph,
     root: Path,
-    graph_format: str,
+    graph_format: _GraphFormat,
     stream: _reporting.TextWriter,
 ) -> None:
     relative_edges = {

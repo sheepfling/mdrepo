@@ -2,25 +2,22 @@
 
 import json
 from pathlib import Path
-from typing import TypedDict
 
 import pytest
 
 from mdrepo import _cli
+from mdrepo._compat import NotRequired, TypedDict
 
 CASES = Path(__file__).resolve().parents[2] / "docs/sdc/cases.jsonl"
 
 
-class RequiredCase(TypedDict):
+class Case(TypedDict):
     id: str
     files: dict[str, str]
     exit: int
     findings: list[list[str | None]]
-
-
-class Case(RequiredCase, total=False):
-    args: list[str]
-    edits: dict[str, str]
+    args: NotRequired[list[str]]
+    edits: NotRequired[dict[str, str]]
 
 
 def _cases() -> list[Case]:

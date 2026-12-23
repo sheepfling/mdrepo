@@ -40,7 +40,7 @@ def test_public_exports_are_static_and_follow_imports() -> None:
         tree = ast.parse(inspect.getsource(module))
         assert ast.get_docstring(tree), module.__name__
         exports = next(
-            node for node in tree.body[1:] if not isinstance(node, (ast.Import, ast.ImportFrom))
+            node for node in tree.body[1:] if not isinstance(node, ast.Import | ast.ImportFrom)
         )
         assert isinstance(exports, ast.Assign) and len(exports.targets) == 1, module.__name__
         assert isinstance(exports.targets[0], ast.Name) and exports.targets[0].id == "__all__"
@@ -94,7 +94,7 @@ def test_public_annotations_only_require_exported_mdrepo_types() -> None:
                     for accessor in (member.fget, member.fset, member.fdel):
                         if accessor is not None:
                             check_annotations(accessor)
-                elif inspect.isfunction(member) or isinstance(member, (classmethod, staticmethod)):
+                elif inspect.isfunction(member) or isinstance(member, classmethod | staticmethod):
                     check_annotations(getattr(symbol, name))
         elif get_origin(symbol) is not None:
             check_type(symbol)
@@ -104,7 +104,7 @@ def test_dependency_imports_respect_private_module_boundaries() -> None:
     for path in _PACKAGE.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            if not isinstance(node, ast.Import | ast.ImportFrom):
                 continue
             location = f"{path.name}:{node.lineno}"
             for alias in node.names:

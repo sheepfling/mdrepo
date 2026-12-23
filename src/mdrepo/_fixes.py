@@ -18,7 +18,7 @@ class FixError(RuntimeError):
     """Raised when safe edits overlap, become stale, or cannot be written."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _FixResult:
     """Summary of one applied or dry-run fix plan."""
 

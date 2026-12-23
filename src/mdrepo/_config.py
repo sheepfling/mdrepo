@@ -70,7 +70,7 @@ class _RuleSelectionConfig(_ConfigModel):
     @field_validator("select", "ignore", mode="before")
     @classmethod
     def _split_selectors(cls, values: object) -> object:
-        if not isinstance(values, (list, tuple)):
+        if not isinstance(values, list | tuple):
             return values
         tokens: list[str] = []
         for value in cast(Iterable[object], values):
@@ -178,7 +178,7 @@ class ApplicationConfig(_ConfigModel):
         return (*_DEFAULT_EXCLUDE_PATTERNS, *values)
 
     @model_validator(mode="after")
-    def _validate_exception_ids(self) -> ApplicationConfig:
+    def _validate_exception_ids(self) -> _compat.Self:
         seen: set[str] = set()
         duplicates: set[str] = set()
         for exception in self.exceptions:
@@ -191,7 +191,7 @@ class ApplicationConfig(_ConfigModel):
         return self
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LoadedConfig:
     """Validated configuration plus discovery provenance."""
 

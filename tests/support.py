@@ -10,7 +10,7 @@ import pytest
 from mdrepo import _cli
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RepositoryBuilder:
     """Create and invoke mdrepo against one isolated repository root."""
 

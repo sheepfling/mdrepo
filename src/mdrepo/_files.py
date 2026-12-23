@@ -7,7 +7,7 @@ from pathlib import Path
 
 from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
-from mdrepo import _config, _reporting
+from mdrepo import _config
 from mdrepo.gitignore import GitIgnoreError, GitIgnorePolicy, GitIgnoreWalker
 
 
@@ -106,8 +106,8 @@ def select_requested_markdown(
             if candidate not in project_set:
                 reason = exclusion_reason(path=candidate, root=root, config=config)
                 raise FileDiscoveryError(
-                    f"input file is not selected: {_reporting.escape_text(str(candidate))} "
-                    f"({_reporting.escape_text(reason)}). Run mdrepo doctor with this path."
+                    f"input file is not selected: {candidate} ({reason}). "
+                    "Run mdrepo doctor with this path."
                 )
             selected.add(candidate)
             continue

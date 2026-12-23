@@ -2,6 +2,7 @@
 
 from datetime import date
 from pathlib import Path
+from typing import get_type_hints
 
 import pytest
 from pydantic import ValidationError
@@ -76,6 +77,13 @@ def test_overrides_are_isolated_between_loads(tmp_path: Path) -> None:
     )
     assert first.model.rules.select == (_models.RuleId.TARGET_CASE,)
     assert second.model.rules.select == (_models.RuleId.MISSING_TARGET,)
+
+
+def test_configuration_resolves_runtime_annotations_and_rule_schema() -> None:
+    hints = get_type_hints(_config.ApplicationConfig)
+    assert hints["output"] is _models.OutputFormat
+    schema = _config.ApplicationConfig.model_json_schema()
+    assert schema["$defs"]["RuleId"]["enum"] == [rule.value for rule in _models.RuleId]
 
 
 def test_application_config_normalizes_rules_extensions_and_exceptions() -> None:

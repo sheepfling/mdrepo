@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections import deque
-from collections.abc import Collection, KeysView, Mapping, Sequence
+from collections.abc import Collection, Iterable, KeysView, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,7 +12,7 @@ from mdrepo import _config, _models, _resolution
 from mdrepo.gitignore import GitIgnorePolicy
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentGraph:
     """Directed graph of Markdown documents linked from other Markdown documents."""
 
@@ -130,12 +130,12 @@ def resolve_root(*, root: Path, configured: str) -> Path | None:
 def _walk(
     *,
     edges: Mapping[Path, frozenset[Path]],
-    roots: Sequence[Path],
+    roots: Iterable[Path],
 ) -> dict[Path, Path | None]:
     """Visit once in breadth-first order, breaking ties by root order then path."""
 
-    parents: dict[Path, Path | None] = dict.fromkeys(roots)
     queue: deque[Path] = deque(roots)
+    parents: dict[Path, Path | None] = dict.fromkeys(queue)
     while queue:
         current = queue.popleft()
         for target in sorted(edges[current], key=Path.as_posix):

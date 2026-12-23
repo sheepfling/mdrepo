@@ -15,7 +15,7 @@ class EngineError(RuntimeError):
     """Raised when repository files cannot be read or checked safely."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RunResult:
     """Complete repository run result."""
 

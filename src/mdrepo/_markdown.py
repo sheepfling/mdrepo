@@ -19,7 +19,7 @@ from mdrepo import _models
 _AUTOLINK_SCHEME: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{1,31}:")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _SemanticLink:
     target: str
     kind: _models.LinkKind

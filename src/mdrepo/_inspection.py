@@ -113,7 +113,7 @@ def write_route(
     graph: _graph.DocumentGraph,
     root: Path,
     target: Path,
-    graph_format: str,
+    as_json: bool,
     stream: _reporting.TextWriter,
 ) -> None:
     """Explain the path to an eligible page, including disconnected incoming links."""
@@ -132,7 +132,7 @@ def write_route(
         status = "reachable"
     else:
         status = "unreachable"
-    if graph_format == "json":
+    if as_json:
         json.dump(
             {"path": name, "roots": roots, "status": status, "route": route, "incoming": incoming},
             stream,

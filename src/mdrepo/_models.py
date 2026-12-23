@@ -25,7 +25,7 @@ class RuleId(_compat.StrEnum):
     UNUSED_EXCEPTION = "MDR202"
 
     @classmethod
-    def _missing_(cls, value: object) -> RuleId | None:
+    def _missing_(cls, value: object) -> _compat.Self | None:
         if isinstance(value, str):
             normalized = value.strip().upper()
             return next((member for member in cls if member.value == normalized), None)
@@ -111,12 +111,12 @@ class Diagnostic:
         if self.suppressed_by is not None and self.fix is not None:
             raise ValueError("a suppressed diagnostic cannot carry an automatic fix")
 
-    def with_severity(self, severity: Severity) -> Diagnostic:
+    def with_severity(self, severity: Severity) -> _compat.Self:
         """Reuse this finding unless the configured severity changes."""
 
         return self if severity is self.severity else replace(self, severity=severity)
 
-    def suppressed(self, exception_id: str) -> Diagnostic:
+    def suppressed(self, exception_id: str) -> _compat.Self:
         """Mark the finding as suppressed and remove any proposed edit."""
 
         if self.suppressed_by == exception_id:
