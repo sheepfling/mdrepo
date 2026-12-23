@@ -290,8 +290,9 @@ plugin-loading system.
 
 ## Development
 
-Read the [Python engineering policy and review guide](CONTRIBUTING.md) before changing
-mdrepo. The [specification](docs/sdc/README.md) defines supported behavior.
+Read the [Python Engineering Policy](docs/python-engineering-policy.md) and
+[contributor guide](CONTRIBUTING.md) before changing mdrepo.
+The [specification](docs/sdc/README.md) defines supported behavior.
 
 Create a Python 3.10 or newer environment, install the development dependencies, and run the same
 read-only gate used by hosted CI:

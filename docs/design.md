@@ -1,6 +1,6 @@
 # Design
 
-For implementation and review, follow the [Python engineering policy](../CONTRIBUTING.md).
+For implementation and review, follow the [Python Engineering Policy](python-engineering-policy.md).
 The [specification](sdc/README.md) defines the behavior these decisions support.
 
 ## Purpose
@@ -68,6 +68,23 @@ on a full run when its covered rule is selected.
 
 Diagnostics retain typed IDs and severities until rendering. Suppression removes
 the proposed edit. JSON consumers continue to receive string IDs and severities.
+
+## Records and ownership
+
+Case lookup, parsed overrides, link semantics and deduplication keys use named fields.
+A source range is a `TextSpan`. Changes are indexed by path so callers cannot pair a file
+with another file's diff by mistake. Positional data stays at protocol boundaries such as
+Markdown token maps, URL parts, lexicographic sort keys and the documented
+[`os.walk`-style traversal](gitignore.md#python-api). Callers can unpack the traversal
+triple and prune its directory list. Batch ignore decisions remain an ordered tuple
+snapshot even though the dependency returns a list.
+
+A configuration load owns its freshly decoded TOML trees. Merging transfers nested
+tables into that load's working data. Separate loads never share mutable input.
+Documents and run results retain stable membership for repeated rule passes and reporting.
+Temporary parser and rule results can stream or remain lists. Severity changes use
+`dataclasses.replace` only when the value changes. The replacement shares unchanged
+immutable data. Suppression clears the edit.
 
 ## Filesystem input-safety invariant
 

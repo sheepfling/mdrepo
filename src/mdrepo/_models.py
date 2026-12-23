@@ -117,7 +117,7 @@ class Diagnostic:
         return self if severity is self.severity else replace(self, severity=severity)
 
     def suppressed(self, exception_id: str) -> Diagnostic:
-        """Return a copy marked as suppressed by one named exception."""
+        """Mark the finding as suppressed and remove any proposed edit."""
 
         if self.suppressed_by == exception_id:
             return self
