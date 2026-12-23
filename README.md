@@ -29,14 +29,20 @@ Node.js or npm orchestration, subprocess wrapping, or public plugin discovery.
 
 ## Quick start
 
-From the mdrepo checkout, install the command. Then switch to the repository you want
-to check. Start with a read-only check.
+From the mdrepo checkout, install the command. Switch to the repository you want
+to check. Both inspection commands below leave your files unchanged.
 
 ```bash
 uv tool install .
 cd /path/to/repository
+mdrepo doctor
 mdrepo check . --summary
 ```
+
+Check the project root and document count first. If a file is missing from the scan,
+run `mdrepo doctor path/to/file.md` to see why. To trace how readers can reach a page,
+run `mdrepo graph --explain path/to/file.md`. See the
+[troubleshooting examples](docs/rules.md#which-files-did-mdrepo-check).
 
 Use the ID from a finding to get a repair example and a read-only command in the terminal.
 The [rule reference](docs/rules.md) covers settings and edge cases.
@@ -219,11 +225,13 @@ rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
 | Command                              | Purpose                                                         |
 | ------------------------------------ | --------------------------------------------------------------- |
 | `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration. |
+| `mdrepo doctor [PATH]`               | Show configuration sources, file scope and eligible roots.      |
 | `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                |
 | `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                          |
 | `mdrepo fix --dry-run`               | Preview diffs and list findings that need manual review.        |
 | `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
 | `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
+| `mdrepo graph --explain FILE`        | Show a shortest route and pages linking to this document.       |
 | `mdrepo rules [ID]`                  | List defaults or get a repair example and command for one ID.   |
 | `mdrepo rules [ID] --effective`      | Show configured severity and why a rule is disabled.            |
 | `mdrepo config`                      | Print the fully resolved configuration as JSON.                 |

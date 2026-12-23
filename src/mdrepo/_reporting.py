@@ -49,11 +49,11 @@ def write_diagnostics(
     for diagnostic in diagnostics:
         stream.write(_text_line(diagnostic) + "\n")
         if diagnostic.hint:
-            stream.write(f"  hint: {_escape_text(diagnostic.hint)}\n")
+            stream.write(f"  hint: {escape_text(diagnostic.hint)}\n")
         if diagnostic.fix is not None:
-            stream.write(f"  fix: {_escape_text(diagnostic.fix.description)}\n")
+            stream.write(f"  fix: {escape_text(diagnostic.fix.description)}\n")
         if diagnostic.suppressed_by is not None:
-            stream.write(f"  suppressed by: {_escape_text(diagnostic.suppressed_by)}\n")
+            stream.write(f"  suppressed by: {escape_text(diagnostic.suppressed_by)}\n")
 
 
 def should_fail(
@@ -68,13 +68,13 @@ def should_fail(
 def _text_line(diagnostic: _models.Diagnostic) -> str:
     return (
         f"{_location(diagnostic)}: {diagnostic.severity.value} "
-        f"{_escape_text(diagnostic.rule_id)} {_escape_text(diagnostic.message)}"
+        f"{escape_text(diagnostic.rule_id)} {escape_text(diagnostic.message)}"
     )
 
 
 def _location(diagnostic: _models.Diagnostic) -> str:
     rendered = (
-        _escape_text(diagnostic.path.as_posix()) if diagnostic.path is not None else "<project>"
+        escape_text(diagnostic.path.as_posix()) if diagnostic.path is not None else "<project>"
     )
     if diagnostic.line is not None:
         rendered += f":{diagnostic.line}"
@@ -83,7 +83,7 @@ def _location(diagnostic: _models.Diagnostic) -> str:
     return rendered
 
 
-def _escape_text(value: str) -> str:
+def escape_text(value: str) -> str:
     """Escape control characters that would make text diagnostics ambiguous."""
 
     replacements = {"\t": r"\t", "\n": r"\n", "\r": r"\r"}

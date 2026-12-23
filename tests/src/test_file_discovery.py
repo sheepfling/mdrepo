@@ -154,6 +154,8 @@ def test_project_discovery_ignores_non_regular_files(repository: RepositoryBuild
     config = _config.ApplicationConfig.model_validate({"include": ["*.py"]})
 
     assert _files.collect_project_markdown(root=repository.root, config=config) == ()
+    with pytest.raises(_files.FileDiscoveryError, match="regular file or directory"):
+        _files.resolve_input(root=repository.root, raw_path=fifo.name)
 
 
 def test_project_discovery_requires_regular_file(
@@ -174,6 +176,8 @@ def test_project_discovery_requires_regular_file(
     config = _config.ApplicationConfig.model_validate({"include": ["*.py"]})
 
     assert _files.collect_project_markdown(root=repository.root, config=config) == ()
+    with pytest.raises(_files.FileDiscoveryError, match="regular file or directory"):
+        _files.resolve_input(root=repository.root, raw_path=candidate.name)
 
 
 def test_project_discovery_reports_filesystem_inspection_errors(
@@ -208,6 +212,7 @@ def test_requested_selection_deduplicates_files_and_rejects_invalid_inputs(
         root=repository.root,
         requested_paths=["README.md", "docs", "README.md"],
         project_paths=project,
+        config=config,
     )
     assert [path.relative_to(repository.root).as_posix() for path in selected] == [
         "README.md",
@@ -220,6 +225,7 @@ def test_requested_selection_deduplicates_files_and_rejects_invalid_inputs(
             root=repository.root,
             requested_paths=["missing.md"],
             project_paths=project,
+            config=config,
         )
 
     outside = repository.root.parent / "outside.md"
@@ -229,6 +235,7 @@ def test_requested_selection_deduplicates_files_and_rejects_invalid_inputs(
             root=repository.root,
             requested_paths=[str(outside)],
             project_paths=project,
+            config=config,
         )
 
 
@@ -245,6 +252,7 @@ def test_requested_non_markdown_file_is_rejected_by_include_policy(
             root=repository.root,
             requested_paths=["notes.txt"],
             project_paths=project,
+            config=config,
         )
 
 
@@ -272,4 +280,5 @@ def test_requested_symlinked_markdown_file_is_rejected(
             root=repository.root,
             requested_paths=["linked.md"],
             project_paths=project,
+            config=config,
         )

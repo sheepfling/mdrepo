@@ -5,6 +5,11 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Added `mdrepo doctor [PATH]` to explain discovery, configuration and graph roots.
+- Added `mdrepo graph --explain FILE` for shortest routes and incoming links.
+- Added selection and per-rule counts to summaries, skipped-check notices and manual
+  repair hints. Dry runs keep stdout available for patches.
+- Added single-rule examples and `rules --effective` to inspect project settings.
 - Added Python 3.10 support with the `tomli` parser backport and consistent string-enum formatting.
 - Added Python 3.10 to package metadata, static-analysis targets, and the hosted CI matrix.
 

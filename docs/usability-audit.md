@@ -52,7 +52,7 @@ In a fresh temporary repository, put the following in `README.md`. Create
 `mdrepo rules MDR004 --effective --select MDR004` now identifies the disabled
 missing-target switch. Add `--set links.check-missing-targets=true` and it reports
 `enabled`. Applying the same options to `check` changes the result from zero findings
-to one. The summary still counts findings only.
+to one. A skipped check adds no finding.
 
 ## Follow-up on terminal repairs
 
@@ -77,13 +77,32 @@ check that could not run.
    `MDR100,MDR101` together with the same override. Expect one project error,
    exit 1 and no duplicate notice.
 
+## Follow-up on onboarding
+
+Repeat the sample with `mdrepo doctor` before and after initialization. Expect
+three discovered documents and a change in the MDR101 setting. Then run
+`mdrepo graph --explain docs/index.md` and `mdrepo graph --explain lost.md`.
+Expect a direct route from the README to the guide and no incoming links to the
+lost page. Check just `docs` with `--summary` and expect one of three documents selected.
+
+## Unaided walkthrough
+
+Prepare a fresh copy of the sample through initialization. Add `private/draft.md`
+and put `private/` in `.gitignore`. Give the participant the repository and only
+the following prompt.
+
+> Find out which pages are checked and why the private draft is missing. Show
+> how a reader gets to the guide and explain why the lost page stands alone.
+> Find the broken link and preview a repair for just the directory link.
+> Leave the repository unchanged.
+
+Record the first command for each task, whether they completed it without help,
+and the first point of confusion. Compare file contents before and after.
+Keep these observations separate from automated walkthrough results.
+
 ## Open usability questions
 
 - Can readers distinguish the configured policy from checks applicable to their files?
   Ask them to explain an enabled MDR101 when no root exists.
 - Can readers discover `mdrepo rules ID` from `check --help` and use the suggested
   command to resolve a finding without opening the guide?
-
-For a follow-up session, give a participant the sample repository and ask them to find
-the missing document, repair only the directory link and explain the remaining errors.
-Record their first commands and where they need help before showing the steps above.

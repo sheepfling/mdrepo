@@ -140,6 +140,6 @@ def test_case_rule_and_missing_graph_root_are_guarded(repository: RepositoryBuil
         documents=context.documents,
         selected_documents=context.selected_documents,
         policy_links=(),
-        graph=_graph.DocumentGraph(edges={}, eligible=frozenset(), roots=(), reachable=frozenset()),
+        graph=_graph.DocumentGraph(edges={}, eligible=frozenset(), roots=(), predecessors={}),
     )
     assert _RULES["MDR100"].check(no_root)[0].rule_id == "MDR100"

@@ -49,9 +49,32 @@ mdrepo: exit 1 because a finding meets --fail-on error
 
 Both the preview and the write command count distinct edits. Several findings can
 share one edit. The preview lists visible findings without their own safe edit
-for manual review. Add `--summary`
-for counts by severity before any changes. After a real fix, the summary counts
-the results of the recheck.
+for manual review. Add `--summary` for counts by severity and rule before any
+changes. After a real fix, the summary counts the results of the recheck.
+
+## Which files did mdrepo check?
+
+Run these commands at the project root. Substitute an existing page for `docs/setup.md`.
+
+```bash
+mdrepo doctor
+mdrepo doctor docs/setup.md
+mdrepo check docs --summary
+```
+
+1. Confirm the project root and configuration files in load order. If the root is
+   wrong, repeat with `--root /path/to/project`. Use `mdrepo config` for every setting.
+2. Check the file's scope. A Git ignore can name the exact pattern, source and line.
+   For a pattern exclusion, inspect `include` and `exclude`. An explicitly named file
+   still has to match the discovery policy.
+3. Compare the selected count with the repository total. A directory can select
+   zero files and exit successfully. The summary groups visible findings by rule
+   and counts suppressed findings separately, even with `--show-suppressed`.
+
+`doctor` inspects file names and settings without parsing Markdown. Its exit status
+is zero when it can explain the scope, including an excluded file. Use `check`
+to enforce policy. For machine-readable scope, see the
+[doctor report](configuration.md#inspect-discovery).
 
 ## Why did a check stay quiet?
 
@@ -88,7 +111,8 @@ same override on `check` to actually inspect files. No setting is saved.
 - The first blocking reason wins. Check `rules.ignore`, then `rules.select`, then the
   feature switch. Use `mdrepo config` to find the root and configuration sources.
 - Enabled means the policy allows a check. File scope, graph roots and exceptions still
-  determine what gets reported. For instance, [MDR101](#mdr101) needs an eligible root.
+  determine what gets reported. Run `mdrepo doctor` to see which configured roots
+  are eligible for [MDR101](#mdr101).
 - Check the source against [discovery settings](configuration.md#top-level-keys).
   Explicit file paths still respect exclusions. Use `mdrepo check . --show-suppressed`
   to see findings covered by exceptions.
@@ -198,8 +222,8 @@ URLs fall outside this rule. Use `--ignore MDR007` for a run that allows trailin
 With `orphans.enabled = true`, at least one entry in `orphans.roots` must be an
 eligible Markdown document. If your only root is `docs/index.md` and it moved to
 `docs/start.md`, update the root list. Check exclusions if the file exists.
-Run `mdrepo graph` to inspect roots. With no eligible root, mdrepo reports one
-project finding and skips [MDR101](#mdr101).
+Run `mdrepo doctor` to see why a configured root is absent. With no eligible root,
+mdrepo reports one project finding and skips [MDR101](#mdr101).
 If you filter out MDR100 while keeping MDR101 enabled, a notice on stderr explains
 why reachability could not be checked. Select both rules in CI to fail on missing roots.
 
@@ -212,9 +236,24 @@ or link to it from another reachable page. Two pages linking only to each other
 remain unreachable. Images and unused definitions create no navigation edges.
 
 ```bash
-mdrepo graph
+mdrepo graph --explain docs/setup.md
 mdrepo check . --select MDR100,MDR101 --set orphans.enabled=true
 ```
+
+For example, if the README links to a guide that links to the setup page, with
+`README.md` as the only root, the explanation reads as follows.
+
+```text
+docs/setup.md: reachable
+Roots: README.md
+Shortest route: README.md -> docs/guide.md -> docs/setup.md
+Incoming links from: docs/guide.md
+```
+
+An unreachable page may still have incoming links. Follow them back until you find
+where to connect the group to a reachable page. If the status is `unknown`, resolve
+the missing roots first. The graph command works even when orphan checks are off.
+It returns zero for all three statuses. Use the check command above to enforce reachability.
 
 The default roots are `README.md` and `docs/index.md`. Choose real entry points.
 A file-scoped check still considers routes through other pages. For an intentionally

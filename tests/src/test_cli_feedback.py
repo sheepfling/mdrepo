@@ -44,7 +44,8 @@ def test_preview_counts_shared_edit_once_and_reports_manual_findings_separately(
     assert "1 automatic edit in 1 file" in err and "1 finding for manual review" in err
     assert err.count("other.md:1:11: error MDR003") == 1
     assert "4 error(s)" in err
-    assert "MDR001" not in err and "MDR005" not in err and "MDR007" not in err
+    assert "MDR001=1, MDR003=1, MDR005=1, MDR007=1" in err
+    assert "README.md:" not in err
     assert path.read_bytes() == before
     assert repository.run(monkeypatch, "fix", ".") == 1
     out, err = capsys.readouterr()

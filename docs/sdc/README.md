@@ -91,15 +91,27 @@ findings without edits. Explain a failing threshold when no edit is proposed.
 For checks and fixes, explain explicitly selected but disabled rules on stderr.
 When MDR101 is enabled without an eligible root, explain the skipped check there
 unless a visible MDR100 already reports the problem. These notices do not count as
-findings. Use the following exit statuses.
+findings. Warn on empty selections. With `--summary`, include selected and discovered
+document counts, visible counts by severity and rule, and the suppressed count on stderr.
+Use the following exit statuses.
 
 - **2** for invocation, configuration, discovery, parsing or safe-edit failure.
 - **1** for any visible finding meeting the threshold (default error), or any proposed
   dry-run edit. After writing, judge the remaining findings.
 - **0** otherwise.
 
-Expose the graph as text, JSON or DOT, the effective configuration via `config` and the
-rule catalog via `rules`. List all built-in defaults regardless of project selection.
+Expose the graph as text, JSON or DOT. For `graph --explain FILE`, show incoming
+pages and one shortest route from any eligible root, or distinguish an unreachable
+page from unknown reachability with no roots. Keep the full graph for this query.
+Break ties by configured root order, then sorted paths. Support text and JSON.
+
+`doctor [PATH]` reports configuration sources, discovery scope and graph eligibility
+without parsing Markdown. It can explain a file excluded from discovery or the graph.
+Inspection succeeds even for an excluded file in `doctor` or an unreachable page in
+`graph`. Invalid inputs and configuration errors return **2**.
+
+Expose the effective configuration via `config` and the rule catalog via `rules`.
+List all built-in defaults regardless of project selection.
 An explicit ID or `--select` narrows the catalog. Apply explicit `--ignore` last.
 For a positional ID in the text catalog, include a repair example and a read-only
 command. Print the command without executing it. Keep catalog JSON unchanged.

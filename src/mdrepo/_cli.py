@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 import textwrap
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from mdrepo import (
     _files,
     _fixes,
     _graph,
+    _inspection,
     _models,
     _reporting,
     _rules,
@@ -92,6 +94,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "Repository-aware Markdown link and document-graph policy checks that complement rumdl."
         ),
+        epilog="Start with mdrepo doctor, then run mdrepo check . --summary. Both are read-only.",
         parents=[common],
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -119,7 +122,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Enable mdrepo's missing-target fallback when rumdl is not used.",
     )
 
-    rule_help = "Look up repair steps by ID with mdrepo rules MDR007."
+    doctor = subparsers.add_parser(
+        "doctor",
+        parents=[common],
+        help="Inspect configuration, discovery and graph roots without reading Markdown.",
+        epilog="Use mdrepo rules --effective for rule settings and mdrepo config for full JSON.",
+    )
+    doctor.add_argument(
+        "scope", nargs="?", metavar="PATH", help="Explain a file's inclusion or count a directory."
+    )
+
+    rule_help = (
+        "Look up repair steps by ID with mdrepo rules MDR007. "
+        "Inspect file selection with mdrepo doctor PATH."
+    )
+    summary_help = "Show document scope, severity, suppression and per-rule counts on stderr."
     check = subparsers.add_parser(
         "check", parents=[common], help="Check repository policy.", epilog=rule_help
     )
@@ -133,7 +150,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Render diagnostics hidden by structured exceptions.",
     )
-    check.add_argument("--summary", action="store_true", help="Print a compact count summary.")
+    check.add_argument("--summary", action="store_true", help=summary_help)
 
     fix = subparsers.add_parser(
         "fix", parents=[common], help="Apply only unambiguous safe fixes.", epilog=rule_help
@@ -161,14 +178,19 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Render diagnostics hidden by structured exceptions after fixing.",
     )
-    fix.add_argument("--summary", action="store_true", help="Print a compact count summary.")
+    fix.add_argument("--summary", action="store_true", help=summary_help)
 
     graph = subparsers.add_parser(
         "graph",
         parents=[common],
-        help="Render the repository Markdown document graph.",
+        help="Render the document graph or explain how a page is reached.",
     )
     graph.add_argument("paths", nargs="*", help=argparse.SUPPRESS)
+    graph.add_argument(
+        "--explain",
+        metavar="FILE",
+        help="Show a shortest route and incoming links for one page (text or JSON).",
+    )
     graph.add_argument(
         "--graph-format",
         choices=["text", "json", "dot"],
@@ -205,6 +227,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
     paths = list(getattr(namespace, "paths", []))
+    if namespace.command == "doctor" and namespace.scope is not None:
+        paths = [namespace.scope]
     cwd = _configuration_start(paths=paths, explicit_root=getattr(namespace, "root", None))
     overrides = list(getattr(namespace, "set", []))
 
@@ -261,7 +285,11 @@ def _init(*, namespace: argparse.Namespace, stdout: _reporting.TextWriter) -> in
     except OSError as error:
         raise _CliError(f"unable to create {destination}: {error}") from error
 
-    print(f"Created {destination}. Review its scope, then run `mdrepo check .`.", file=stdout)
+    print(
+        f"Created {destination}. From the project root, review scope with "
+        "`mdrepo doctor`, then run `mdrepo check . --summary`.",
+        file=stdout,
+    )
     if not roots:
         print(
             "Orphan checks are disabled. In mdrepo.toml under [orphans], "
@@ -316,6 +344,9 @@ def _dispatch(
     stderr: _reporting.TextWriter,
 ) -> int:
     command = str(namespace.command)
+    if command == "doctor":
+        _inspection.write_doctor(loaded=loaded, requested=namespace.scope, stream=stdout)
+        return 0
     if command == "check":
         return _check(namespace=namespace, loaded=loaded, stdout=stdout, stderr=stderr)
     if command == "fix":
@@ -433,6 +464,13 @@ def _show_graph(
 ) -> int:
     if namespace.paths:
         raise _CliError("graph is repository-wide and does not accept path filters")
+    target = None
+    if namespace.explain is not None:
+        if namespace.graph_format == "dot":
+            raise _CliError("graph --explain requires --graph-format text or json")
+        target = _files.resolve_input(root=loaded.root, raw_path=namespace.explain)
+        if not target.is_file():
+            raise _CliError("graph --explain requires a document file")
     result = _engine.run_repository(
         loaded_config=loaded,
         requested_paths=[],
@@ -440,6 +478,18 @@ def _show_graph(
     )
     if result.graph is None:
         raise _CliError("unable to construct the document graph")
+    if target is not None:
+        if target not in result.graph.eligible:
+            reason = _files.exclusion_reason(path=target, root=loaded.root, config=loaded.model)
+            raise _CliError(f"document is outside the graph: {_reporting.escape_text(reason)}")
+        _inspection.write_route(
+            graph=result.graph,
+            root=result.root,
+            target=target,
+            graph_format=namespace.graph_format,
+            stream=stdout,
+        )
+        return 0
     _write_graph(
         graph=result.graph,
         root=result.root,
@@ -594,13 +644,19 @@ def _write_graph(
     for source, targets in relative_edges.items():
         rendered = ", ".join(targets) if targets else "(none)"
         stream.write(f"{source} -> {rendered}\n")
-    stream.write(f"unreachable: {', '.join(unreachable) if unreachable else '(none)'}\n")
+    if roots:
+        stream.write(f"unreachable: {', '.join(unreachable) if unreachable else '(none)'}\n")
+    else:
+        stream.write("Reachability unknown. No eligible root. Run mdrepo doctor\n")
 
 
 def _write_check_notes(
     *, config: _config.ApplicationConfig, result: _engine.RunResult, stream: _reporting.TextWriter
 ) -> None:
     """Explain skipped checks without manufacturing policy findings."""
+
+    if not result.selected_documents:
+        stream.write("mdrepo: no documents selected. Inspect the scope with mdrepo doctor\n")
 
     for rule_id in config.rules.select:
         reason = _rules.disabled_reason(config=config, rule_id=rule_id)
@@ -651,10 +707,15 @@ def _write_summary(*, result: _engine.RunResult, stream: _reporting.TextWriter) 
         diagnostic.severity is _models.Severity.WARNING for diagnostic in result.diagnostics
     )
     infos = sum(diagnostic.severity is _models.Severity.INFO for diagnostic in result.diagnostics)
+    scope = f"{len(result.selected_documents)} of {_count(len(result.documents), 'document')}"
     stream.write(
-        f"mdrepo: {errors} error(s), {warnings} warning(s), {infos} info finding(s), "
-        f"{len(result.suppressed)} suppressed\n"
+        f"mdrepo: {scope} selected, {errors} error(s), {warnings} warning(s), "
+        f"{infos} info finding(s), {len(result.suppressed)} suppressed\n"
     )
+    by_rule = Counter(item.rule_id for item in result.diagnostics)
+    if by_rule:
+        counts = ", ".join(f"{rule}={by_rule[rule]}" for rule in sorted(by_rule))
+        stream.write(f"mdrepo: findings by rule: {counts}\n")
 
 
 def _split_rule_arguments(values: list[str]) -> list[str]:

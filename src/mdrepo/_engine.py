@@ -38,6 +38,7 @@ def run_repository(
     project_paths = _files.collect_project_markdown(root=root, config=loaded_config.model)
     selected_paths = _files.select_requested_markdown(
         root=root,
+        config=loaded_config.model,
         requested_paths=requested_paths,
         project_paths=project_paths,
     )

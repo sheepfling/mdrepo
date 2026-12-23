@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections import deque
+from collections.abc import KeysView
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,7 +19,32 @@ class DocumentGraph:
     edges: dict[Path, frozenset[Path]]
     eligible: frozenset[Path]
     roots: tuple[Path, ...]
-    reachable: frozenset[Path]
+    predecessors: dict[Path, Path | None]
+
+    @property
+    def reachable(self) -> KeysView[Path]:
+        """Documents visited by the walk, including entry pages."""
+
+        return self.predecessors.keys()
+
+    def route_to(self, target: Path) -> tuple[Path, ...]:
+        """Trace one shortest route from an eligible root, or return no route."""
+
+        if target not in self.predecessors:
+            return ()
+        route: list[Path] = []
+        current: Path | None = target
+        while current is not None:
+            route.append(current)
+            current = self.predecessors[current]
+        return tuple(reversed(route))
+
+
+def eligible_paths(*, root: Path, paths: tuple[Path, ...]) -> frozenset[Path]:
+    """Keep ignored files out of the graph even if discovery includes them."""
+
+    ignored = GitIgnorePolicy(root).is_ignored_many(paths)
+    return frozenset(path for path, skip in zip(paths, ignored, strict=True) if not skip)
 
 
 def build_document_graph(
@@ -29,14 +55,8 @@ def build_document_graph(
 ) -> DocumentGraph:
     """Build local Markdown-link edges, then walk configured roots."""
 
-    gitignore = GitIgnorePolicy(root)
-    document_paths = tuple(documents)
-    ignored = gitignore.is_ignored_many(document_paths)
-    eligible_documents = {
-        path: documents[path]
-        for path, is_ignored in zip(document_paths, ignored, strict=True)
-        if not is_ignored
-    }
+    eligible = eligible_paths(root=root, paths=tuple(documents))
+    eligible_documents = {path: doc for path, doc in documents.items() if path in eligible}
     mutable_edges: dict[Path, set[Path]] = {path: set() for path in eligible_documents}
     for document in eligible_documents.values():
         for occurrence in document.links:
@@ -53,10 +73,12 @@ def build_document_graph(
             if target_document is not None:
                 mutable_edges[document.path].add(target_document)
 
-    roots = _resolve_roots(
-        root=root,
-        configured=config.orphans.roots,
-        documents=eligible_documents,
+    roots = tuple(
+        dict.fromkeys(
+            path
+            for value in config.orphans.roots
+            if (path := resolve_root(root=root, configured=value)) in eligible
+        )
     )
     frozen_edges = {
         path: frozenset(targets)
@@ -65,12 +87,11 @@ def build_document_graph(
             key=lambda item: item[0].relative_to(root).as_posix(),
         )
     }
-    reachable = _walk(edges=frozen_edges, roots=roots)
     return DocumentGraph(
         edges=frozen_edges,
-        eligible=frozenset(eligible_documents),
+        eligible=eligible,
         roots=roots,
-        reachable=frozenset(reachable),
+        predecessors=_walk(edges=frozen_edges, roots=roots),
     )
 
 
@@ -97,32 +118,27 @@ def _link_document_target(
     return None
 
 
-def _resolve_roots(
-    *,
-    root: Path,
-    configured: list[str],
-    documents: dict[Path, _models.Document],
-) -> tuple[Path, ...]:
-    roots: list[Path] = []
-    for configured_root in configured:
-        candidate = Path(os.path.abspath(os.path.join(root, configured_root)))
-        canonical, exists, _ = _resolution.canonicalize_case(root=root, candidate=candidate)
-        if exists and canonical is not None and canonical.resolve() in documents:
-            roots.append(canonical.resolve())
-    return tuple(dict.fromkeys(roots))
+def resolve_root(*, root: Path, configured: str) -> Path | None:
+    """Resolve the configured spelling before testing graph membership."""
+
+    candidate = Path(os.path.abspath(os.path.join(root, configured)))
+    canonical, exists, _ = _resolution.canonicalize_case(root=root, candidate=candidate)
+    return canonical.resolve() if exists and canonical is not None else None
 
 
 def _walk(
     *,
     edges: dict[Path, frozenset[Path]],
     roots: tuple[Path, ...],
-) -> set[Path]:
-    reachable: set[Path] = set()
+) -> dict[Path, Path | None]:
+    """Visit once in breadth-first order, breaking ties by root order then path."""
+
+    parents: dict[Path, Path | None] = dict.fromkeys(roots)
     queue: deque[Path] = deque(roots)
     while queue:
         current = queue.popleft()
-        if current in reachable:
-            continue
-        reachable.add(current)
-        queue.extend(sorted(edges.get(current, ())))
-    return reachable
+        for target in sorted(edges[current], key=Path.as_posix):
+            if target not in parents:
+                parents[target] = current
+                queue.append(target)
+    return parents

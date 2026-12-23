@@ -3,6 +3,29 @@
 All models are strict: unknown keys are errors. TOML uses kebab-case names, while repeated
 `--set` overrides accept either kebab-case or underscore spelling in dotted keys.
 
+## Inspect discovery
+
+`mdrepo doctor [PATH]` uses the same discovery settings as `check`. Pass a directory
+to count its selected documents or an existing file to diagnose its inclusion.
+Repeat any `--root`, `--config`, `--set` and rule options used for the check.
+
+With `--format json`, the report includes the resolved `root`, ordered `sources`,
+the requested `path` relative to that root, `selected_documents`, `project_documents`
+and the repository-wide count of graph nodes in `eligible_documents`. A file can be
+selected yet excluded from the graph when `respect-gitignore = false`.
+
+- `graph_exclusion` explains a file's absence from the graph. It is null for an
+  eligible file or a directory.
+- `graph_roots` maps each configured spelling to a reason or null for an eligible root.
+- `disabled_rules` maps disabled IDs to their first blocking setting. The report
+  also includes `include`, `exclude`, `respect_gitignore` and `fail_on`.
+
+To inspect routes in JSON, use `mdrepo graph --explain FILE --graph-format json`.
+The result gives `path`, eligible `roots`, `status`, `route` and distinct `incoming`
+pages. A route includes both endpoints. An empty route means `unreachable` with
+eligible roots or `unknown` without them. In the full graph JSON, check `roots`
+before interpreting `unreachable`, which lists all unvisited nodes.
+
 ## Paired configuration with rumdl
 
 Rumdl and mdrepo may use the same `pyproject.toml`, but neither reads the other's table:
