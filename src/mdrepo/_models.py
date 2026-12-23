@@ -8,6 +8,29 @@ from pathlib import Path
 from mdrepo import _compat
 
 
+class RuleId(_compat.StrEnum):
+    """Built-in policy identifiers, including exception health checks."""
+
+    NON_POSIX_LINK = "MDR001"
+    ABSOLUTE_LINK = "MDR002"
+    REPOSITORY_ESCAPE = "MDR003"
+    MISSING_TARGET = "MDR004"
+    TARGET_CASE = "MDR005"
+    NON_DURABLE_TARGET = "MDR006"
+    DIRECTORY_SLASH = "MDR007"
+    MISSING_ROOT = "MDR100"
+    ORPHAN = "MDR101"
+    EXPIRED_EXCEPTION = "MDR201"
+    UNUSED_EXCEPTION = "MDR202"
+
+    @classmethod
+    def _missing_(cls, value: object) -> RuleId | None:
+        if isinstance(value, str):
+            normalized = value.strip().upper()
+            return next((member for member in cls if member.value == normalized), None)
+        return None
+
+
 class Severity(_compat.StrEnum):
     """Diagnostic severity."""
 
@@ -41,7 +64,7 @@ class LinkSourceKind(_compat.StrEnum):
     REFERENCE_DEFINITION = "reference-definition"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TextSpan:
     """Half-open character range in a UTF-8-decoded source string."""
 
@@ -57,7 +80,7 @@ class TextSpan:
             raise ValueError("line and column must be one-based positive integers")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Fix:
     """One safe, source-level replacement."""
 
@@ -68,11 +91,11 @@ class Fix:
     description: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Diagnostic:
     """One repository policy finding."""
 
-    rule_id: str
+    rule_id: RuleId
     message: str
     severity: Severity
     path: Path | None = None
@@ -82,6 +105,10 @@ class Diagnostic:
     hint: str | None = None
     fix: Fix | None = None
     suppressed_by: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.suppressed_by is not None and self.fix is not None:
+            raise ValueError("a suppressed diagnostic cannot carry an automatic fix")
 
     def with_severity(self, severity: Severity) -> Diagnostic:
         """Return a copy with a configured severity override."""
@@ -94,21 +121,7 @@ class Diagnostic:
         return replace(self, suppressed_by=exception_id, fix=None)
 
 
-@dataclass(frozen=True, slots=True)
-class RuleMetadata:
-    """Stable public metadata for one built-in rule."""
-
-    rule_id: str
-    name: str
-    description: str
-    default_severity: Severity
-    fixable: bool
-    example: str
-    repair: str
-    next_command: str
-
-
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LinkOccurrence:
     """One parsed Markdown destination or reference definition."""
 
@@ -128,7 +141,7 @@ class LinkOccurrence:
         return self.span is not None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Document:
     """One parsed Markdown file."""
 

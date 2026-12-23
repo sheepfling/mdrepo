@@ -11,7 +11,7 @@ def test_text_output_escapes_control_characters() -> None:
     _reporting.write_diagnostics(
         diagnostics=(
             _models.Diagnostic(
-                rule_id="MDR001",
+                rule_id=_models.RuleId.NON_POSIX_LINK,
                 message="bad\nmessage",
                 severity=_models.Severity.ERROR,
                 path=Path("docs/line\nbreak.md"),

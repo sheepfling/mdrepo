@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
 from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
@@ -89,13 +90,13 @@ def select_requested_markdown(
     *,
     root: Path,
     config: _config.ApplicationConfig,
-    requested_paths: list[str],
-    project_paths: tuple[Path, ...],
+    requested_paths: Collection[str],
+    project_paths: Sequence[Path],
 ) -> tuple[Path, ...]:
     """Resolve explicit files or directories against the project document set."""
 
     if not requested_paths:
-        return project_paths
+        return tuple(project_paths)
 
     selected: set[Path] = set()
     project_set = set(project_paths)

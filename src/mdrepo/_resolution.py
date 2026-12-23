@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -23,7 +24,7 @@ _RAW_DESTINATION_TOKEN: Final[re.Pattern[str]] = re.compile(
 _WINDOWS_ABSOLUTE: Final[re.Pattern[str]] = re.compile(r"^(?:[A-Za-z]:[\\/]|\\{2})")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LocalTargetResolution:
     """Filesystem interpretation of one local Markdown destination."""
 
@@ -249,7 +250,7 @@ def resolve_graph_document(
     *,
     root: Path,
     resolution: LocalTargetResolution,
-    documents: dict[Path, _models.Document],
+    documents: Container[Path],
     config: _config.OrphanConfig,
 ) -> Path | None:
     """Resolve local paths, extensionless routes, and directory indexes to Markdown documents."""
@@ -294,7 +295,7 @@ def _document_candidate(
     *,
     root: Path,
     candidate: Path,
-    documents: dict[Path, _models.Document],
+    documents: Container[Path],
 ) -> Path | None:
     canonical, exists, _ = canonicalize_case(root=root, candidate=candidate)
     if not exists or canonical is None:

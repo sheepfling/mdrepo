@@ -8,6 +8,14 @@ from tests.support import RepositoryBuilder
 _RULES = {rule.metadata.rule_id: rule for rule in _rules.BUILTIN_RULES}
 
 
+def test_catalog_covers_each_rule_once_in_id_order() -> None:
+    assert tuple(entry.rule_id for entry in _rules.RULE_METADATA) == tuple(_models.RuleId)
+    assert {rule.metadata.rule_id for rule in _rules.BUILTIN_RULES} == set(_models.RuleId) - {
+        _models.RuleId.EXPIRED_EXCEPTION,
+        _models.RuleId.UNUSED_EXCEPTION,
+    }
+
+
 def _context(
     repository: RepositoryBuilder,
     text: str,
@@ -48,10 +56,10 @@ def test_link_rules_respect_portability_toggles(repository: RepositoryBuilder) -
         {"links": {"check-missing-targets": True}},
     )
 
-    assert len(_RULES["MDR001"].check(context)) == 1
-    assert len(_RULES["MDR002"].check(context)) == 1
-    assert len(_RULES["MDR003"].check(context)) == 1
-    assert len(_RULES["MDR004"].check(context)) == 2
+    assert len(_RULES[_models.RuleId.NON_POSIX_LINK].check(context)) == 1
+    assert len(_RULES[_models.RuleId.ABSOLUTE_LINK].check(context)) == 1
+    assert len(_RULES[_models.RuleId.REPOSITORY_ESCAPE].check(context)) == 1
+    assert len(_RULES[_models.RuleId.MISSING_TARGET].check(context)) == 2
 
     relaxed = _context(
         repository,
@@ -64,9 +72,9 @@ def test_link_rules_respect_portability_toggles(repository: RepositoryBuilder) -
             }
         },
     )
-    assert _RULES["MDR002"].check(relaxed) == ()
-    assert _RULES["MDR003"].check(relaxed) == ()
-    assert _RULES["MDR001"].check(relaxed) == ()
+    assert _RULES[_models.RuleId.ABSOLUTE_LINK].check(relaxed) == ()
+    assert _RULES[_models.RuleId.REPOSITORY_ESCAPE].check(relaxed) == ()
+    assert _RULES[_models.RuleId.NON_POSIX_LINK].check(relaxed) == ()
 
 
 @pytest.mark.parametrize(
@@ -107,7 +115,7 @@ def test_root_relative_allowance_does_not_allow_machine_absolute_links(
         graph=None,
     )
 
-    diagnostics = _RULES["MDR002"].check(context)
+    diagnostics = _RULES[_models.RuleId.ABSOLUTE_LINK].check(context)
     assert len(diagnostics) == 1
     assert diagnostics[0].rule_id == "MDR002"
 
@@ -121,7 +129,7 @@ def test_missing_target_rule_distinguishes_images_and_absolute_routes(
         {"links": {"check-missing-targets": True, "allow-root-relative": True}},
     )
 
-    diagnostics = _RULES["MDR004"].check(context)
+    diagnostics = _RULES[_models.RuleId.MISSING_TARGET].check(context)
     assert [diagnostic.message for diagnostic in diagnostics] == [
         "local image target does not exist: assets/nope.png",
         "local link target does not exist: /missing.md",
@@ -132,7 +140,7 @@ def test_case_rule_and_missing_graph_root_are_guarded(repository: RepositoryBuil
     repository.markdown("README.md", "# Root\n")
     repository.markdown("Docs/Guide.md", "# Guide\n")
     context = _context(repository, "[Guide](docs/guide.md)\n", {})
-    assert _RULES["MDR005"].check(context)[0].rule_id == "MDR005"
+    assert _RULES[_models.RuleId.TARGET_CASE].check(context)[0].rule_id == "MDR005"
 
     no_root = _rules.RuleContext(
         root=repository.root,
@@ -142,4 +150,4 @@ def test_case_rule_and_missing_graph_root_are_guarded(repository: RepositoryBuil
         policy_links=(),
         graph=_graph.DocumentGraph(edges={}, eligible=frozenset(), roots=(), predecessors={}),
     )
-    assert _RULES["MDR100"].check(no_root)[0].rule_id == "MDR100"
+    assert _RULES[_models.RuleId.MISSING_ROOT].check(no_root)[0].rule_id == "MDR100"

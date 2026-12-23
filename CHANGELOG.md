@@ -6,7 +6,10 @@ non-prerelease release; the entries below document it and its preceding alpha se
 ## Unreleased
 
 - Marked the package as typed and declared the Git-ignore adapters' public attribute
-  types. Existing public imports are unchanged.
+  types. Baseline exclusions now accept any iterable of patterns. Existing public
+  imports are unchanged.
+- Unified rule ID validation across configuration files, overrides and exceptions.
+  Empty `--select` and `--ignore` arguments preserve the configured filters.
 - Fixed relative document arguments from subdirectories. An explicit `.` now selects
   that subtree. Omitting paths still selects the whole project. An explicit `--root`
   remains the base for relative inputs.

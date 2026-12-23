@@ -76,11 +76,34 @@ def test_application_config_normalizes_rules_extensions_and_exceptions() -> None
         }
     )
 
-    assert config.rules.select == ["MDR001", "MDR002"]
+    assert config.rules.select == (_models.RuleId.NON_POSIX_LINK, _models.RuleId.ABSOLUTE_LINK)
+    assert config.rules.select[0] is _models.RuleId.NON_POSIX_LINK
+    assert next(iter(config.rules.severity)) is _models.RuleId.NON_POSIX_LINK
     assert config.rules.severity == {"MDR001": _models.Severity.WARNING}
-    assert config.orphans.markdown_extensions == [".md", ".markdown"]
+    assert config.orphans.markdown_extensions == (".md", ".markdown")
     assert config.exceptions[0].id == "temporary"
-    assert config.exceptions[0].rule == "MDR101"
+    assert config.exceptions[0].rule is _models.RuleId.ORPHAN
+    dumped = config.model_dump(mode="json", by_alias=True)
+    assert dumped["rules"] == {
+        "select": ["MDR001", "MDR002"],
+        "ignore": [],
+        "severity": {"MDR001": "warning"},
+    }
+    assert dumped["exceptions"][0]["rule"] == "MDR101"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"rules": {"select": ["MDR001,MDR999"]}},
+        {"rules": {"ignore": ["MDR999"]}},
+        {"rules": {"severity": {"MDR999": "warning"}}},
+        {"exceptions": [{"id": "bad", "rule": "MDR999", "reason": "Unknown rule."}]},
+    ],
+)
+def test_configuration_rejects_unknown_rules_at_construction(payload: dict[str, object]) -> None:
+    with pytest.raises(ValidationError, match="MDR999"):
+        _config.ApplicationConfig.model_validate(payload)
 
 
 def test_application_config_preserves_exclude_order_and_repetitions() -> None:
@@ -91,7 +114,7 @@ def test_application_config_preserves_exclude_order_and_repetitions() -> None:
     assert config.exclude.count("**/dist/**") == 2
     assert config.exclude.count("notes/**") == 2
     assert "**/__pycache__/**" in config.exclude
-    assert config.exclude[-3:] == ["**/dist/**", "notes/**", "notes/**"]
+    assert config.exclude[-3:] == ("**/dist/**", "notes/**", "notes/**")
 
 
 @pytest.mark.parametrize(

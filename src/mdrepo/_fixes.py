@@ -6,6 +6,7 @@ import difflib
 import os
 import stat
 import tempfile
+from collections.abc import Collection, Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,7 @@ class _FixResult:
     diffs: tuple[str, ...]
 
 
-def collect_fixes(diagnostics: tuple[_models.Diagnostic, ...]) -> tuple[_models.Fix, ...]:
+def collect_fixes(diagnostics: Iterable[_models.Diagnostic]) -> tuple[_models.Fix, ...]:
     """Collect and de-duplicate safe edits attached to visible diagnostics."""
 
     unique: dict[tuple[Path, int, int], _models.Fix] = {}
@@ -61,7 +62,7 @@ def collect_fixes(diagnostics: tuple[_models.Diagnostic, ...]) -> tuple[_models.
 
 def apply_fixes(
     *,
-    fixes: tuple[_models.Fix, ...],
+    fixes: Collection[_models.Fix],
     root: Path,
     encoding: str,
     dry_run: bool,
@@ -115,7 +116,7 @@ def apply_fixes(
     )
 
 
-def _validate_non_overlapping(fixes: tuple[_models.Fix, ...]) -> None:
+def _validate_non_overlapping(fixes: Iterable[_models.Fix]) -> None:
     previous_by_path: dict[Path, _models.Fix] = {}
     for fix in fixes:
         previous = previous_by_path.get(fix.path)

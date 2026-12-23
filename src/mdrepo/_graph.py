@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections import deque
-from collections.abc import KeysView
+from collections.abc import Collection, KeysView, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,10 +16,10 @@ from mdrepo.gitignore import GitIgnorePolicy
 class DocumentGraph:
     """Directed graph of Markdown documents linked from other Markdown documents."""
 
-    edges: dict[Path, frozenset[Path]]
+    edges: Mapping[Path, frozenset[Path]]
     eligible: frozenset[Path]
     roots: tuple[Path, ...]
-    predecessors: dict[Path, Path | None]
+    predecessors: Mapping[Path, Path | None]
 
     @property
     def reachable(self) -> KeysView[Path]:
@@ -40,7 +40,7 @@ class DocumentGraph:
         return tuple(reversed(route))
 
 
-def eligible_paths(*, root: Path, paths: tuple[Path, ...]) -> frozenset[Path]:
+def eligible_paths(*, root: Path, paths: Collection[Path]) -> frozenset[Path]:
     """Keep ignored files out of the graph even if discovery includes them."""
 
     ignored = GitIgnorePolicy(root).is_ignored_many(paths)
@@ -50,12 +50,12 @@ def eligible_paths(*, root: Path, paths: tuple[Path, ...]) -> frozenset[Path]:
 def build_document_graph(
     *,
     root: Path,
-    documents: dict[Path, _models.Document],
+    documents: Mapping[Path, _models.Document],
     config: _config.ApplicationConfig,
 ) -> DocumentGraph:
     """Build local Markdown-link edges, then walk configured roots."""
 
-    eligible = eligible_paths(root=root, paths=tuple(documents))
+    eligible = eligible_paths(root=root, paths=documents)
     eligible_documents = {path: doc for path, doc in documents.items() if path in eligible}
     mutable_edges: dict[Path, set[Path]] = {path: set() for path in eligible_documents}
     for document in eligible_documents.values():
@@ -100,7 +100,7 @@ def _link_document_target(
     root: Path,
     document: _models.Document,
     occurrence: _models.LinkOccurrence,
-    documents: dict[Path, _models.Document],
+    documents: Mapping[Path, _models.Document],
     config: _config.ApplicationConfig,
 ) -> Path | None:
     local = _resolution.resolve_local_target(
@@ -128,8 +128,8 @@ def resolve_root(*, root: Path, configured: str) -> Path | None:
 
 def _walk(
     *,
-    edges: dict[Path, frozenset[Path]],
-    roots: tuple[Path, ...],
+    edges: Mapping[Path, frozenset[Path]],
+    roots: Sequence[Path],
 ) -> dict[Path, Path | None]:
     """Visit once in breadth-first order, breaking ties by root order then path."""
 

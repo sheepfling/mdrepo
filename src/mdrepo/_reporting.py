@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import Protocol
+from collections.abc import Iterable
+from typing import Protocol, TypedDict
 
 from mdrepo import _models
 
@@ -25,7 +26,7 @@ class TextWriter(Protocol):
 
 def write_diagnostics(
     *,
-    diagnostics: tuple[_models.Diagnostic, ...],
+    diagnostics: Iterable[_models.Diagnostic],
     output_format: _models.OutputFormat,
     stream: TextWriter,
 ) -> None:
@@ -56,9 +57,7 @@ def write_diagnostics(
             stream.write(f"  suppressed by: {escape_text(diagnostic.suppressed_by)}\n")
 
 
-def should_fail(
-    *, diagnostics: tuple[_models.Diagnostic, ...], threshold: _models.Severity
-) -> bool:
+def should_fail(*, diagnostics: Iterable[_models.Diagnostic], threshold: _models.Severity) -> bool:
     """Return whether any visible diagnostic meets the configured failure threshold."""
 
     minimum = _SEVERITY_RANK[threshold]
@@ -96,8 +95,29 @@ def escape_text(value: str) -> str:
     )
 
 
-def _json_record(diagnostic: _models.Diagnostic) -> dict[str, object]:
-    fix: dict[str, object] | None = None
+class _FixRecord(TypedDict):
+    description: str
+    end: int
+    expected: str
+    replacement: str
+    start: int
+
+
+class _DiagnosticRecord(TypedDict):
+    column: int | None
+    fix: _FixRecord | None
+    hint: str | None
+    line: int | None
+    message: str
+    path: str | None
+    rule_id: _models.RuleId
+    severity: _models.Severity
+    suppressed_by: str | None
+    target: str | None
+
+
+def _json_record(diagnostic: _models.Diagnostic) -> _DiagnosticRecord:
+    fix: _FixRecord | None = None
     edit = diagnostic.fix
     if edit is not None:
         fix = {
@@ -115,7 +135,7 @@ def _json_record(diagnostic: _models.Diagnostic) -> dict[str, object]:
         "message": diagnostic.message,
         "path": diagnostic.path.as_posix() if diagnostic.path is not None else None,
         "rule_id": diagnostic.rule_id,
-        "severity": diagnostic.severity.value,
+        "severity": diagnostic.severity,
         "suppressed_by": diagnostic.suppressed_by,
         "target": diagnostic.target,
     }

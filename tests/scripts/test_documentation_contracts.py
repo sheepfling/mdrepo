@@ -47,7 +47,7 @@ def test_documented_defaults_match_configuration_models() -> None:
     match = re.search(r"```toml\n(?P<body>exclude = \[.*?\])\n```", documentation, re.DOTALL)
     assert match
     documented_exclude = _compat.tomllib.loads(match.group("body"))["exclude"]
-    assert documented_exclude == application.exclude
+    assert documented_exclude == list(application.exclude)
 
 
 def test_marked_toml_examples_validate_as_mdrepo_configuration() -> None:

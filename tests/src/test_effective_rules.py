@@ -135,3 +135,7 @@ reason = "No longer needed"
         row = rows[finding["rule_id"]]
         assert row["enabled"]
         assert row["severity"] == finding["severity"]
+
+    # Ignore the expiry rule and the rule covered by the unused exception.
+    assert repository.run(monkeypatch, "check", ".", *args, "--ignore", "mdr201, MDR005") == 1
+    assert [item["rule_id"] for item in json.loads(capsys.readouterr().out)] == ["MDR002"]

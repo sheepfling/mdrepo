@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, TypeGuard, cast
+from typing import Final, TypeGuard, cast
 
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import StateInline
@@ -92,7 +93,7 @@ class MarkdownParser:
 
         resolved_path = path.resolve()
         relative_path = resolved_path.relative_to(root)
-        environment: dict[str, Any] = {}
+        environment: dict[str, object] = {}
         tokens = tuple(self._parser.parse(text, environment))
         source_map = _SourceMap(text)
 
@@ -207,7 +208,7 @@ class MarkdownParser:
     def _extract_reference_definitions(
         self,
         *,
-        environment: dict[str, Any],
+        environment: Mapping[str, object],
         source_map: _SourceMap,
     ) -> tuple[_models.LinkOccurrence, ...]:
         references = environment.get("references", {})
@@ -215,17 +216,17 @@ class MarkdownParser:
             return ()
 
         occurrences: list[_models.LinkOccurrence] = []
-        typed_references = cast(dict[str, Any], references)
+        typed_references = cast(Mapping[str, object], references)
         for label, raw_data in typed_references.items():
             if not isinstance(raw_data, dict):
                 continue
-            data = cast(dict[str, Any], raw_data)
+            data = cast(Mapping[str, object], raw_data)
             target = data.get("href")
             line_map = data.get("map")
             if not isinstance(target, str) or not _is_line_map(line_map):
                 continue
 
-            start_line, end_line = int(line_map[0]), int(line_map[1])
+            start_line, end_line = line_map
             region_start, region_end = source_map.line_range(start_line, end_line)
             span, raw_target = _locate_reference_destination(
                 parser=self._parser,

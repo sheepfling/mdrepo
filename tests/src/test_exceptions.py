@@ -24,7 +24,7 @@ def test_expired_exception_does_not_suppress() -> None:
         }
     )
     diagnostic = _models.Diagnostic(
-        rule_id="MDR101",
+        rule_id=_models.RuleId.ORPHAN,
         message="orphan",
         severity=_models.Severity.ERROR,
         path=Path("archive.md"),
@@ -59,7 +59,6 @@ def test_unused_exception_is_not_reported_during_partial_run() -> None:
         diagnostics=(),
         config=config,
         report_unused=False,
-        enabled_rules={"MDR101"},
     )
 
     assert result.health == ()

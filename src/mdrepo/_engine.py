@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -18,7 +19,7 @@ class RunResult:
     """Complete repository run result."""
 
     root: Path
-    documents: dict[Path, _models.Document]
+    documents: Mapping[Path, _models.Document]
     selected_documents: tuple[_models.Document, ...]
     graph: _graph.DocumentGraph | None
     diagnostics: tuple[_models.Diagnostic, ...]
@@ -28,7 +29,7 @@ class RunResult:
 def run_repository(
     *,
     loaded_config: _config.LoadedConfig,
-    requested_paths: list[str],
+    requested_paths: Collection[str],
     force_graph: bool = False,
     today: date | None = None,
 ) -> RunResult:
@@ -100,21 +101,9 @@ def run_repository(
         config=loaded_config.model,
         today=today,
         report_unused=selected_paths == project_paths,
-        enabled_rules={
-            rule_id
-            for rule_id in _rules.RULES_BY_ID
-            if _rules.selection_reason(config=loaded_config.model, rule_id=rule_id) is None
-        },
     )
 
-    health = tuple(
-        diagnostic.with_severity(
-            _rules.configured_severity(config=loaded_config.model, rule_id=diagnostic.rule_id)
-        )
-        for diagnostic in exception_result.health
-        if _rules.disabled_reason(config=loaded_config.model, rule_id=diagnostic.rule_id) is None
-    )
-    visible = _sort_diagnostics((*exception_result.visible, *health))
+    visible = _sort_diagnostics((*exception_result.visible, *exception_result.health))
     suppressed = _sort_diagnostics(exception_result.suppressed)
     return RunResult(
         root=root,
@@ -126,7 +115,7 @@ def run_repository(
     )
 
 
-def _deduplicate(diagnostics: list[_models.Diagnostic]) -> tuple[_models.Diagnostic, ...]:
+def _deduplicate(diagnostics: Iterable[_models.Diagnostic]) -> tuple[_models.Diagnostic, ...]:
     unique: dict[tuple[object, ...], _models.Diagnostic] = {}
     for diagnostic in diagnostics:
         key = (
@@ -138,11 +127,11 @@ def _deduplicate(diagnostics: list[_models.Diagnostic]) -> tuple[_models.Diagnos
             diagnostic.message,
         )
         unique.setdefault(key, diagnostic)
-    return tuple(diagnostic for diagnostic in unique.values())
+    return tuple(unique.values())
 
 
 def _sort_diagnostics(
-    diagnostics: tuple[_models.Diagnostic, ...],
+    diagnostics: Iterable[_models.Diagnostic],
 ) -> tuple[_models.Diagnostic, ...]:
     return tuple(
         sorted(

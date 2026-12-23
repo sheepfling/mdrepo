@@ -4,8 +4,22 @@ import json
 
 import pytest
 
-from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_TABLE
+from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_RULES_TABLE, TOOL_TABLE
 from tests.support import RepositoryBuilder
+
+
+@pytest.mark.parametrize(("option", "value"), [("select", "MDR004"), ("ignore", "MDR002")])
+def test_empty_cli_filters_preserve_configured_fix_scope(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    option: str,
+    value: str,
+) -> None:
+    repository.configure(f'{TOOL_RULES_TABLE}\n{option} = ["{value}"]\n')
+    page = repository.markdown("README.md", "[Root](/README.md)\n")
+    before = page.read_bytes()
+    assert repository.run(monkeypatch, "fix", ".", f"--{option}", " , ") == 0
+    assert page.read_bytes() == before
 
 
 def test_preview_explains_failure_without_a_diff(

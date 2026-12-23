@@ -9,6 +9,7 @@ import textwrap
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TypedDict
 
 from mdrepo import (
     __version__,
@@ -82,13 +83,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument(
         "--select",
-        action="append",
+        action="extend",
+        type=_config.rule_tokens,
         metavar="RULES",
         help="Select rule IDs (comma-separated or repeated). Optional checks still need settings.",
     )
     common.add_argument(
         "--ignore",
-        action="append",
+        action="extend",
+        type=_config.rule_tokens,
         metavar="RULES",
         help="Ignore comma-separated rule IDs. Repeat to extend the ignore set.",
     )
@@ -235,12 +238,10 @@ def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
     fail_on = getattr(namespace, "fail_on", None)
     if fail_on is not None:
         overrides.append(f"fail-on={json.dumps(fail_on)}")
-    selected = _split_rule_arguments(getattr(namespace, "select", []))
-    if selected:
-        overrides.append(f"rules.select={json.dumps(selected)}")
-    ignored = _split_rule_arguments(getattr(namespace, "ignore", []))
-    if ignored:
-        overrides.append(f"rules.ignore={json.dumps(ignored)}")
+    for option in ("select", "ignore"):
+        values = getattr(namespace, option, None)
+        if values:
+            overrides.append(f"rules.{option}={json.dumps(values)}")
 
     return _config.load_configuration(
         cwd=cwd,
@@ -518,17 +519,20 @@ def _show_rules(
 ) -> int:
     rule_id = None
     if namespace.rule_id is not None:
-        rule_id = namespace.rule_id.strip().upper()
-        if rule_id not in _rules.RULES_BY_ID:
-            raise _CliError(f"unknown rule ID {rule_id!r}. Run mdrepo rules to list valid IDs.")
+        try:
+            rule_id = _models.RuleId(namespace.rule_id)
+        except ValueError as error:
+            raise _CliError(
+                f"unknown rule ID {namespace.rule_id!r}. Run mdrepo rules to list valid IDs."
+            ) from error
     if namespace.effective:
         return _show_effective_rules(loaded=loaded, stdout=stdout, rule_id=rule_id)
 
     # Project selection controls checks. Only explicit filters narrow the catalog.
-    selected = _split_rule_arguments(getattr(namespace, "select", []))
-    ignored = _split_rule_arguments(getattr(namespace, "ignore", []))
+    selected = loaded.model.rules.select if getattr(namespace, "select", None) else ()
+    ignored = loaded.model.rules.ignore if getattr(namespace, "ignore", None) else ()
     if rule_id is not None:
-        selected.append(rule_id)
+        selected = (*selected, rule_id)
     catalog = [
         rule
         for rule in _rules.RULE_METADATA
@@ -572,16 +576,24 @@ def _show_rules(
     return 0
 
 
+class _EffectiveRuleRecord(TypedDict):
+    rule_id: _models.RuleId
+    name: str
+    enabled: bool
+    severity: _models.Severity
+    disabled_reason: str | None
+
+
 def _show_effective_rules(
-    *, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter, rule_id: str | None
+    *, loaded: _config.LoadedConfig, stdout: _reporting.TextWriter, rule_id: _models.RuleId | None
 ) -> int:
     config = loaded.model
-    records: list[dict[str, object]] = []
+    records: list[_EffectiveRuleRecord] = []
     for rule in _rules.RULE_METADATA:
         if rule_id is not None and rule.rule_id != rule_id:
             continue
         reason = _rules.disabled_reason(config=config, rule_id=rule.rule_id)
-        severity = _rules.configured_severity(config=config, rule_id=rule.rule_id).value
+        severity = _rules.configured_severity(config=config, rule_id=rule.rule_id)
         if config.output is _models.OutputFormat.JSON:
             records.append(
                 {
@@ -682,8 +694,8 @@ def _write_check_notes(
     if (
         result.graph is not None
         and not result.graph.roots
-        and _rules.disabled_reason(config=config, rule_id="MDR101") is None
-        and not any(item.rule_id == "MDR100" for item in result.diagnostics)
+        and _rules.disabled_reason(config=config, rule_id=_models.RuleId.ORPHAN) is None
+        and not any(item.rule_id is _models.RuleId.MISSING_ROOT for item in result.diagnostics)
     ):
         stream.write(
             "mdrepo: skipped MDR101 because no eligible root exists. "
@@ -730,13 +742,3 @@ def _write_summary(*, result: _engine.RunResult, stream: _reporting.TextWriter) 
     if by_rule:
         counts = ", ".join(f"{rule}={by_rule[rule]}" for rule in sorted(by_rule))
         stream.write(f"mdrepo: findings by rule: {counts}\n")
-
-
-def _split_rule_arguments(values: list[str]) -> list[str]:
-    rules: list[str] = []
-    for value in values:
-        for item in value.split(","):
-            normalized = item.strip().upper()
-            if normalized and normalized not in rules:
-                rules.append(normalized)
-    return rules

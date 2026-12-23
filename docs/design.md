@@ -55,6 +55,17 @@ its findings and open questions for user testing.
 
 No network request or subprocess invocation of another checker occurs in this flow.
 
+## Rule configuration
+
+Configuration parsing turns selectors, severity keys and exception rules into
+validated rule IDs. The catalog pairs each ID with its default severity and any
+feature setting that can disable it. Checks, `doctor` and `rules --effective`
+use the same selection and feature checks. An unused exception is reported only
+on a full run when its covered rule is selected.
+
+Diagnostics retain typed IDs and severities until rendering. Suppression removes
+the proposed edit. JSON consumers continue to receive string IDs and severities.
+
 ## Filesystem input-safety invariant
 
 Filesystem discovery is a trust boundary. A path is eligible for parsing, graph construction, safe

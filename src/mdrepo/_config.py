@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
-import copy
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Annotated, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from mdrepo import _compat, _models, _overrides
 
 _CONFIG_FILENAMES = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
-_EXCEPTION_HEALTH_RULES = {"MDR201", "MDR202"}
 _DEFAULT_EXCLUDE_PATTERNS = (
     "**/.git/**",
     "**/.venv*/**",
@@ -41,28 +48,40 @@ class _ConfigModel(BaseModel):
         alias_generator=_to_kebab,
         extra="forbid",
         populate_by_name=True,
-        validate_assignment=True,
+        frozen=True,
+        validate_default=True,
     )
+
+
+def rule_tokens(value: str) -> list[str]:
+    """Split a selector, discarding empty entries before applying overrides."""
+
+    return [item for item in value.split(",") if item.strip()]
 
 
 class _RuleSelectionConfig(_ConfigModel):
     """Rule selection and severity overrides."""
 
-    select: list[str] = Field(default_factory=list)
-    ignore: list[str] = Field(default_factory=list)
-    severity: dict[str, _models.Severity] = Field(default_factory=dict)
+    select: tuple[_models.RuleId, ...] = ()
+    ignore: tuple[_models.RuleId, ...] = ()
+    severity: Mapping[_models.RuleId, _models.Severity] = {}
+
+    @field_validator("select", "ignore", mode="before")
+    @classmethod
+    def _split_selectors(cls, values: object) -> object:
+        if not isinstance(values, (list, tuple)):
+            return values
+        tokens: list[str] = []
+        for value in cast(Iterable[object], values):
+            if not isinstance(value, str):
+                raise ValueError("rule selectors must be strings")
+            tokens.extend(rule_tokens(value))
+        return tokens
 
     @field_validator("select", "ignore")
     @classmethod
-    def _normalize_rule_lists(cls, values: list[str]) -> list[str]:
-        return _normalize_rule_ids(values)
-
-    @field_validator("severity")
-    @classmethod
-    def _normalize_severity_keys(
-        cls, values: dict[str, _models.Severity]
-    ) -> dict[str, _models.Severity]:
-        return {key.strip().upper(): value for key, value in values.items()}
+    def _unique_ids(cls, values: tuple[_models.RuleId, ...]) -> tuple[_models.RuleId, ...]:
+        return tuple(dict.fromkeys(values))
 
 
 class _LinkConfig(_ConfigModel):
@@ -80,14 +99,14 @@ class OrphanConfig(_ConfigModel):
     """Rooted documentation-graph behavior."""
 
     enabled: bool = False
-    roots: list[str] = Field(default_factory=lambda: ["README.md", "docs/index.md"])
-    markdown_extensions: list[str] = Field(default_factory=lambda: [".md", ".markdown"])
+    roots: tuple[str, ...] = ("README.md", "docs/index.md")
+    markdown_extensions: tuple[str, ...] = (".md", ".markdown")
     extensionless_links: bool = True
-    directory_indexes: list[str] = Field(default_factory=lambda: ["README.md", "index.md"])
+    directory_indexes: tuple[str, ...] = ("README.md", "index.md")
 
     @field_validator("markdown_extensions")
     @classmethod
-    def _normalize_extensions(cls, values: list[str]) -> list[str]:
+    def _normalize_extensions(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         normalized: list[str] = []
         for value in values:
             item = value.strip().lower()
@@ -99,7 +118,7 @@ class OrphanConfig(_ConfigModel):
                 normalized.append(item)
         if not normalized:
             raise ValueError("at least one Markdown extension is required")
-        return normalized
+        return tuple(normalized)
 
 
 class _ExceptionPolicyConfig(_ConfigModel):
@@ -114,32 +133,19 @@ class _ExceptionPolicyConfig(_ConfigModel):
 class ExceptionConfig(_ConfigModel):
     """One documented, narrow policy exception."""
 
-    id: str = Field(min_length=1)
-    rule: str = Field(pattern=r"^MDR\d{3}$")
-    path: str = "**"
+    id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    rule: _models.RuleId
+    path: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = "**"
     target: str | None = None
-    reason: str = Field(min_length=8)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8)]
     expires: date | None = None
 
-    @field_validator("id", "path", "reason", mode="before")
+    @field_validator("rule")
     @classmethod
-    def _strip_required_text(cls, value: object) -> object:
-        if not isinstance(value, str):
-            return value
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("value must not be blank")
-        return normalized
-
-    @field_validator("rule", mode="before")
-    @classmethod
-    def _normalize_rule(cls, value: object) -> object:
-        if not isinstance(value, str):
-            return value
-        normalized = value.strip().upper()
-        if normalized in _EXCEPTION_HEALTH_RULES:
+    def _require_exceptable_rule(cls, rule: _models.RuleId) -> _models.RuleId:
+        if rule in {_models.RuleId.EXPIRED_EXCEPTION, _models.RuleId.UNUSED_EXCEPTION}:
             raise ValueError("exception-health diagnostics cannot themselves be excepted")
-        return normalized
+        return rule
 
     @field_validator("target")
     @classmethod
@@ -153,9 +159,9 @@ class ExceptionConfig(_ConfigModel):
 class ApplicationConfig(_ConfigModel):
     """Complete configuration for one repository run."""
 
-    include: list[str] = Field(default_factory=lambda: ["*.md", "**/*.md"])
+    include: tuple[str, ...] = ("*.md", "**/*.md")
     respect_gitignore: bool = True
-    exclude: list[str] = Field(default_factory=lambda: list(_DEFAULT_EXCLUDE_PATTERNS))
+    exclude: tuple[str, ...] = ()
     encoding: str = "utf-8"
     output: _models.OutputFormat = _models.OutputFormat.TEXT
     fail_on: _models.Severity = _models.Severity.ERROR
@@ -163,23 +169,12 @@ class ApplicationConfig(_ConfigModel):
     links: _LinkConfig = Field(default_factory=_LinkConfig)
     orphans: OrphanConfig = Field(default_factory=OrphanConfig)
     exception_policy: _ExceptionPolicyConfig = Field(default_factory=_ExceptionPolicyConfig)
-    exceptions: list[ExceptionConfig] = Field(default_factory=lambda: list[ExceptionConfig]())
+    exceptions: tuple[ExceptionConfig, ...] = ()
 
-    @model_validator(mode="before")
+    @field_validator("exclude")
     @classmethod
-    def _retain_default_excludes(cls, values: object) -> object:
-        if not isinstance(values, dict):
-            return values
-
-        raw = cast(dict[str, Any], values)
-        configured_value = raw.get("exclude")
-        if not isinstance(configured_value, list):
-            return raw
-
-        configured = cast(list[Any], configured_value)
-        normalized = copy.deepcopy(raw)
-        normalized["exclude"] = [*_DEFAULT_EXCLUDE_PATTERNS, *configured]
-        return normalized
+    def _retain_default_excludes(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+        return (*_DEFAULT_EXCLUDE_PATTERNS, *values)
 
     @model_validator(mode="after")
     def _validate_exception_ids(self) -> ApplicationConfig:
@@ -201,7 +196,6 @@ class LoadedConfig:
 
     root: Path
     model: ApplicationConfig
-    raw: dict[str, Any]
     sources: tuple[Path, ...]
 
 
@@ -209,8 +203,8 @@ def load_configuration(
     *,
     cwd: Path,
     root_override: Path | None,
-    config_paths: list[Path],
-    overrides: list[str],
+    config_paths: Iterable[Path],
+    overrides: Iterable[str],
 ) -> LoadedConfig:
     """Discover, merge, override, and validate repository configuration."""
 
@@ -226,7 +220,7 @@ def load_configuration(
         if path not in ordered_paths:
             ordered_paths.append(path)
 
-    merged: dict[str, Any] = {}
+    merged: dict[str, object] = {}
     loaded_sources: list[Path] = []
     for path in ordered_paths:
         if not path.exists():
@@ -250,39 +244,12 @@ def load_configuration(
         model = ApplicationConfig.model_validate(merged)
     except ValidationError as error:
         raise ConfigurationError(f"invalid mdrepo configuration:\n{error}") from error
-    _validate_known_rule_ids(model)
 
     return LoadedConfig(
         root=root,
         model=model,
-        raw=copy.deepcopy(merged),
         sources=tuple(loaded_sources),
     )
-
-
-def _validate_known_rule_ids(config: ApplicationConfig) -> None:
-    from mdrepo import _rules
-
-    known = set(_rules.RULES_BY_ID)
-    configured = {
-        *config.rules.select,
-        *config.rules.ignore,
-        *config.rules.severity,
-        *(exception.rule for exception in config.exceptions),
-    }
-    unknown = sorted(configured - known)
-    if unknown:
-        raise ConfigurationError(f"unknown mdrepo rule ID(s): {', '.join(unknown)}")
-
-
-def _normalize_rule_ids(values: list[str]) -> list[str]:
-    normalized: list[str] = []
-    for value in values:
-        for item in value.split(","):
-            rule_id = item.strip().upper()
-            if rule_id and rule_id not in normalized:
-                normalized.append(rule_id)
-    return normalized
 
 
 def _resolve_root(
@@ -333,10 +300,10 @@ def _pyproject_has_section(path: Path) -> bool:
     except (OSError, UnicodeError, _compat.tomllib.TOMLDecodeError):
         return False
     tool = parsed.get("tool")
-    return isinstance(tool, dict) and isinstance(cast(dict[str, Any], tool).get("mdrepo"), dict)
+    return isinstance(tool, dict) and isinstance(cast(dict[str, object], tool).get("mdrepo"), dict)
 
 
-def _read_config_section(path: Path) -> dict[str, Any] | None:
+def _read_config_section(path: Path) -> dict[str, object] | None:
     try:
         parsed = _compat.tomllib.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
@@ -348,17 +315,17 @@ def _read_config_section(path: Path) -> dict[str, Any] | None:
 
     tool = parsed.get("tool")
     if isinstance(tool, dict) and "mdrepo" in tool:
-        section = cast(dict[str, Any], tool)["mdrepo"]
+        section = cast(dict[str, object], tool)["mdrepo"]
         if not isinstance(section, dict):
             raise ConfigurationError(f"[tool.mdrepo] must be a table in {path}")
-        return copy.deepcopy(cast(dict[str, Any], section))
+        return cast(dict[str, object], section)
 
     if "mdrepo" in parsed:
         section = parsed["mdrepo"]
         if not isinstance(section, dict):
             raise ConfigurationError(f"[mdrepo] must be a table in {path}")
-        return copy.deepcopy(cast(dict[str, Any], section))
+        return cast(dict[str, object], section)
 
     if path.name == "pyproject.toml":
         return None
-    return copy.deepcopy(parsed)
+    return parsed

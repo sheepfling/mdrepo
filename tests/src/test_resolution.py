@@ -159,7 +159,7 @@ def test_extensionless_graph_resolution_uses_configured_markdown_extensions(tmp_
             root=tmp_path,
             resolution=resolution,
             documents=documents,
-            config=_config.OrphanConfig(markdown_extensions=[".md", ".markdown"]),
+            config=_config.OrphanConfig(markdown_extensions=(".md", ".markdown")),
         )
         == guide.resolve()
     )

@@ -52,6 +52,24 @@ def test_stale_source_is_rejected(tmp_path: Path) -> None:
         )
 
 
+def test_suppressed_diagnostics_cannot_supply_edits(tmp_path: Path) -> None:
+    fix = _models.Fix(
+        path=tmp_path / "README.md",
+        span=_models.TextSpan(start=0, end=5, line=1, column=1),
+        expected="docs/",
+        replacement="docs",
+        description="trim trailing slash",
+    )
+    with pytest.raises(ValueError, match="suppressed diagnostic"):
+        _models.Diagnostic(
+            rule_id=_models.RuleId.DIRECTORY_SLASH,
+            message="directory link",
+            severity=_models.Severity.ERROR,
+            fix=fix,
+            suppressed_by="approved",
+        )
+
+
 def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
     tmp_path: Path,
 ) -> None:
@@ -65,10 +83,13 @@ def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
         description="replace",
     )
     diagnostic = _models.Diagnostic(
-        rule_id="MDR001", message="one", severity=_models.Severity.ERROR, fix=fix
+        rule_id=_models.RuleId.NON_POSIX_LINK,
+        message="one",
+        severity=_models.Severity.ERROR,
+        fix=fix,
     )
     duplicate = _models.Diagnostic(
-        rule_id="MDR005",
+        rule_id=_models.RuleId.TARGET_CASE,
         message="two",
         severity=_models.Severity.ERROR,
         fix=fix,
@@ -88,7 +109,7 @@ def test_collect_fixes_deduplicates_identical_spans_and_rejects_conflicts(
             (
                 diagnostic,
                 _models.Diagnostic(
-                    rule_id="MDR002",
+                    rule_id=_models.RuleId.ABSOLUTE_LINK,
                     message="conflict",
                     severity=_models.Severity.ERROR,
                     fix=conflicting,
@@ -118,10 +139,13 @@ def test_collect_fixes_rejects_overlapping_spans(tmp_path: Path) -> None:
         _fixes.collect_fixes(
             (
                 _models.Diagnostic(
-                    rule_id="MDR001", message="first", severity=_models.Severity.ERROR, fix=first
+                    rule_id=_models.RuleId.NON_POSIX_LINK,
+                    message="first",
+                    severity=_models.Severity.ERROR,
+                    fix=first,
                 ),
                 _models.Diagnostic(
-                    rule_id="MDR002",
+                    rule_id=_models.RuleId.ABSOLUTE_LINK,
                     message="second",
                     severity=_models.Severity.ERROR,
                     fix=second,

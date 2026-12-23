@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Container
 from pathlib import Path
 
 from mdrepo import _config, _files, _graph, _models, _reporting, _rules
 
 
 def _root_reason(
-    configured: str, *, loaded: _config.LoadedConfig, eligible: frozenset[Path]
+    configured: str, *, loaded: _config.LoadedConfig, eligible: Container[Path]
 ) -> str | None:
     path = _graph.resolve_root(root=loaded.root, configured=configured)
     if path is None or not path.is_relative_to(loaded.root):
@@ -95,7 +96,10 @@ def write_doctor(
             "No eligible graph root. For reachability, set orphans.roots to an included page.\n"
         )
     stream.write(f"Failure threshold: {config.fail_on.value}\n")
-    for rule_id, label in (("MDR004", "Missing targets"), ("MDR101", "Reachability")):
+    for rule_id, label in (
+        (_models.RuleId.MISSING_TARGET, "Missing targets"),
+        (_models.RuleId.ORPHAN, "Reachability"),
+    ):
         state = f"disabled ({disabled[rule_id]})" if rule_id in disabled else "enabled"
         stream.write(f"{label} ({rule_id}): {state}\n")
     if selected:

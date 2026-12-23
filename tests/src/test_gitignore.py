@@ -555,7 +555,9 @@ def test_malformed_exception_pattern_is_a_reported_policy_error(
         _exceptions.apply_exceptions(
             diagnostics=(
                 _models.Diagnostic(
-                    rule_id="MDR001", message="finding", severity=_models.Severity.ERROR
+                    rule_id=_models.RuleId.NON_POSIX_LINK,
+                    message="finding",
+                    severity=_models.Severity.ERROR,
                 ),
             ),
             config=config,
