@@ -3,6 +3,52 @@
 All models are strict: unknown keys are errors. TOML uses kebab-case names, while repeated
 `--set` overrides accept either kebab-case or underscore spelling in dotted keys.
 
+## Configuration files and precedence
+
+Run `mdrepo config` to see the project root, the ordered list of source files and the
+effective settings. Use `--root DIR` to choose the project explicitly.
+
+By default, discovery starts in the working directory. If the first input to `check`,
+`fix` or `doctor` is an existing directory, discovery starts there. For an existing file,
+it starts in the file's parent. mdrepo walks upward to the nearest configured directory.
+If it finds none, it uses the nearest directory with a `.git` entry, then falls back
+to the starting directory.
+
+At that root, mdrepo loads **all applicable files** in this order. It skips missing
+files and does not merge in configuration from parent directories.
+
+1. `pyproject.toml` contributes only its `[tool.mdrepo]` table. Without that table,
+   the file is ignored during discovery.
+2. `mdrepo.toml` is the standalone file created by `mdrepo init`.
+3. `.mdrepo.toml` is a second standalone file. Its settings take precedence over both
+   earlier files.
+
+Standalone files can put settings at the top level and use tables such as `[links]`.
+If a file wraps settings in `[tool.mdrepo]` or `[mdrepo]`, mdrepo reads that table
+instead, preferring `[tool.mdrepo]` when both exist.
+
+Repeated `--config FILE` options add overlays in command-line order without changing
+the root. Relative overlay paths start at the working directory. Each path is loaded
+once, at its first occurrence. Dotted `--set` overrides follow the files. Dedicated
+options such as `--fail-on` take precedence over `--set`.
+
+Tables merge by key. A later scalar or list replaces the earlier value. For example,
+if `mdrepo.toml` sets `exclude = ["drafts/**"]` and `.mdrepo.toml` sets
+`exclude = ["generated/**"]`, the result is the [built-in exclusions](#top-level-keys)
+followed by `generated/**`. List both patterns in the later file to keep both.
+
+### Layering example
+
+With both overlay files present, inspect the result before running a check.
+
+```bash
+mdrepo config \
+  --config team-policy.toml \
+  --config workstation-policy.toml \
+  --set rules.severity.MDR101='"warning"' \
+  --set links.check-missing-targets=true
+```
+
 ## Inspect discovery
 
 `mdrepo doctor [PATH]` uses the same discovery settings as `check`. Pass a directory
@@ -123,12 +169,11 @@ exclude = [
 ]
 ```
 
-Configured `exclude` patterns extend these defaults. Their order and repetitions are preserved
-because Gitignore-style negations are order-sensitive, so a project only needs to list its
-additional source-scope exclusions. `.gitignore` patterns do not need to be copied into `exclude`:
-mdrepo intentionally keeps discovery scope separate from Git durability. A
-Git-ignored Markdown document is excluded from discovery by default and remains a valid `MDR006`
-target when another durable document links to it.
+mdrepo prepends these defaults once to the [final configured list](#configuration-files-and-precedence).
+Setting `exclude = []` clears earlier project patterns and keeps the defaults.
+mdrepo preserves pattern order and repetitions because later negations can change a match.
+You can leave Git exclusions in `.gitignore`. By default, mdrepo skips ignored Markdown
+during discovery and reports `MDR006` when a durable document links to an ignored target.
 
 Set `respect-gitignore = false` only when generated or scratch Markdown must be inspected as part
 of the source set. Those files still remain outside the orphan graph, while links from durable
@@ -194,20 +239,7 @@ excepted.
 
 These records govern mdrepo only. Use rumdl's own configuration or inline controls for rumdl rules.
 
-## Layering example
-
-```bash
-mdrepo check . \
-  --config team-policy.toml \
-  --config workstation-policy.toml \
-  --set rules.severity.MDR101='"warning"' \
-  --set links.check-missing-targets=true
-```
-
-Nested tables merge. Scalar values and most lists replace earlier values; `exclude` extends the
-built-in baseline while preserving Gitignore-style ordering and repetitions.
-
-### Directory destinations
+## Directory destinations
 
 `MDR007` reports trailing slashes on existing repository-local relative directory destinations.
 For example, `mdrepo fix .` changes `[Docs](docs/)` to `[Docs](docs)`, preserving link labels,

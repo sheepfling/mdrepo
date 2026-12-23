@@ -9,9 +9,10 @@ from typing import Final, cast
 from pydantic import ValidationError
 
 from mdrepo._compat import tomllib
-from mdrepo._config import ApplicationConfig
+from mdrepo._config import ApplicationConfig, load_configuration
 from mdrepo._rules import RULE_METADATA
 from scripts._environment import ROOT
+from tests.support import RepositoryBuilder
 
 _DOCUMENTATION_FILES: Final[tuple[Path, ...]] = (
     ROOT / "README.md",
@@ -31,6 +32,24 @@ def test_documented_release_pins_are_consistent() -> None:
 
     assert pins
     assert len(set(pins)) == 1
+
+
+def test_documented_file_order_and_exclude_example_match_discovery(
+    repository: RepositoryBuilder,
+) -> None:
+    reference = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^\d+\. `([^`]+\.toml)`", reference, re.MULTILINE)
+    repository.write_text("mdrepo.toml", 'exclude = ["drafts/**"]')
+    repository.write_text(".mdrepo.toml", 'exclude = ["generated/**"]')
+    nested = repository.write_text("docs/pyproject.toml", '[project]\nname = "docs"')
+
+    loaded = load_configuration(
+        cwd=nested.parent, root_override=None, config_paths=(), overrides=()
+    )
+
+    assert loaded.root == repository.root.resolve()
+    assert [path.name for path in loaded.sources] == documented
+    assert loaded.model.exclude == (*ApplicationConfig().exclude, "generated/**")
 
 
 def test_documented_defaults_match_configuration_models() -> None:

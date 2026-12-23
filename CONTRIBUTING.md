@@ -66,6 +66,29 @@ between deliberate upgrades.
 5. Update the [rule reference](docs/rules.md), [README](README.md) and affected
    [conformance cases](docs/sdc/cases.jsonl) with the behavior change.
 
+## Walk through a CLI change
+
+Use a fresh repository outside any configured project. Create `docs/index.md` and
+`lost.md` with a heading each. Put these links in `README.md` and leave `gone.md` absent.
+
+```markdown
+[Guide/](docs/)
+
+[Broken](gone.md)
+
+[File](file:///tmp/report.md)
+```
+
+1. Run `mdrepo init --orphan-root README.md` and `mdrepo doctor`. Expect three documents.
+   `mdrepo graph --explain docs/index.md` should show a route from the README to the guide.
+2. Run `mdrepo check . --select MDR004`. Expect a skipped check and exit 0. Repeat with
+   `--set links.check-missing-targets=true`. Expect a finding for `gone.md` and exit 1.
+3. Run `mdrepo fix . --select MDR007 --dry-run`. Expect exit 1, a diff removing only the
+   destination's trailing slash and unchanged files. Replace `--dry-run` with `--diff` to
+   apply that edit. The selected check should now exit 0.
+4. Run `mdrepo check . --summary`. Expect [MDR002](docs/rules.md#mdr002) for the file URI
+   and [MDR101](docs/rules.md#mdr101) for the unreachable page. The guide remains reachable.
+
 ## Review and verification
 
 Run the relevant focused checks while editing, then run `python -m scripts.ci` before

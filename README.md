@@ -117,12 +117,10 @@ MkDocs navigation is the only discoverability policy.
 
 ## Configuration
 
-`mdrepo` searches upward for the nearest project root containing one of these markers:
-
-1. `pyproject.toml` with a `[tool.mdrepo]` table;
-2. `mdrepo.toml`;
-3. `.mdrepo.toml`;
-4. a `.git` entry, used only as a root fallback.
+`mdrepo` searches upward for the nearest configured directory. There it loads
+`[tool.mdrepo]` from `pyproject.toml`, then `mdrepo.toml`, then `.mdrepo.toml`.
+Run `mdrepo config` to see the root, effective settings and files in
+[load order](docs/configuration.md#configuration-files-and-precedence).
 
 A small paired configuration is often enough:
 
@@ -284,9 +282,9 @@ pre-commit setup.
 ## Deliberate boundaries
 
 `mdrepo` does not format Markdown, validate heading anchors, crawl external URLs, parse
-arbitrary raw HTML links, build documentation sites, or invoke other tools. The internal
-`_Rule` protocol remains a small extension seam without committing the project to a public
-plugin-loading system.
+arbitrary raw HTML links, build documentation sites, or invoke other tools. The
+[built-in rule catalog](docs/design.md#extension-seam) is internal. There is no public
+plugin API.
 
 ## Development
 

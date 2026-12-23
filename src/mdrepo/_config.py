@@ -23,7 +23,9 @@ from mdrepo._compat import Self, tomllib
 from mdrepo._models import OutputFormat, RuleId, Severity
 from mdrepo._overrides import merge_into, parse_override, set_dotted_value
 
+# Load every applicable file at the chosen root in this order. See docs/configuration.md.
 _CONFIG_FILENAMES: Final[tuple[str, ...]] = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
+# Prepend these once, after overlays have selected the final project exclusion list.
 _DEFAULT_EXCLUDE_PATTERNS: Final[tuple[str, ...]] = (
     "**/.git/**",
     "**/.venv*/**",
