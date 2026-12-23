@@ -65,6 +65,20 @@ typeCheckingMode = "strict"
 - Use only other packages' supported APIs. A package may access its own internals.
   Visibility conventions define support commitments without restricting runtime access.
 
+### Public API integrity and type ownership
+
+- Keep one authoritative definition of each domain concept. Public APIs must expose
+  the existing domain type through a supported public import path.
+- Correct visibility and ownership at the source. Reorganize modules, relocate the
+  definition or intentionally re-export the same type where callers need it.
+- Never create duplicate types, wrappers, protocols, compatibility aliases or conversion
+  layers solely to work around an incorrect API boundary.
+- Introduce a compatibility mechanism only when needed to preserve an established
+  public contract. Document the guarantee it protects.
+
+When a type is hard to import, fix the dependency direction or the export. Consumers
+should be able to use the same type that the domain code produces.
+
 ## 4. Module architecture and imports
 
 - Keep modules cohesive and first-party dependencies explicit, directional and acyclic.
@@ -325,7 +339,8 @@ causes when translating exceptions and avoid unnecessary wrappers.
 
 Before accepting an implementation, verify that the following statements hold.
 
-- Public APIs and exposed types are explicit, documented and independently usable.
+- Public APIs are explicit, documented and independently usable. Each exposed domain
+  type has one owner and a supported import path to that definition.
 - Dependencies are directional and visible. Imports are concise, retained namespaces
   add meaning and import workarounds do not conceal architectural defects.
 - Inputs require only necessary capabilities. Outputs preserve intentional guarantees.

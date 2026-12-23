@@ -12,9 +12,14 @@ between deliberate upgrades.
 
 ## Review the consumer contract
 
-- Check the [public API](docs/sdc/README.md#s7-python-api-and-visibility) as an external
-  caller. For example, `GitIgnoreDecision` must be importable from
-  [`mdrepo.gitignore`](docs/gitignore.md#python-api) even if its implementation moves.
+- Trace each [public type](docs/sdc/README.md#s7-python-api-and-visibility) to its
+  [authoritative definition](docs/python-engineering-policy.md#public-api-integrity-and-type-ownership).
+  Check the consumer import, the resolved annotation and the runtime result. For example,
+  `mdrepo.gitignore.GitIgnoreWalkEntry` and `gitignore_walk.GitIgnoreWalkEntry` must be
+  the same class. Test re-exports with `is` and exercise them in the installed wheel.
+- For each adapter, identify the supported behavior it preserves. The
+  [Git-ignore adapters](docs/design.md#public-import-boundary) preserve mdrepo defaults,
+  batch results and traversal options. They pass the dependency's records through directly.
 - Follow the [record and collection rules](docs/python-engineering-policy.md#records-and-collection-semantics).
   A case lookup has distinct fields. A batch of ignore decisions has one repeated role.
   Preserve the [traversal protocol and snapshot guarantees](docs/design.md#records-and-ownership).
