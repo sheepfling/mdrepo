@@ -62,6 +62,11 @@ mdrepo doctor docs/setup.md
 mdrepo check docs --summary
 ```
 
+From a subdirectory, `mdrepo check .` selects that directory and its descendants.
+Omit the path for the entire project. The same applies to `fix`. For example,
+from `docs/`, `mdrepo fix README.md --dry-run` previews a change to `docs/README.md`.
+With `--root ..`, the same filename refers to the top-level README.
+
 1. Confirm the project root and configuration files in load order. If the root is
    wrong, repeat with `--root /path/to/project`. Use `mdrepo config` for every setting.
 2. Check the file's scope. A Git ignore can name the exact pattern, source and line.

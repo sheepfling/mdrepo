@@ -88,7 +88,9 @@ python3 -m mdrepo check .
 
 ## Configuration and discovery
 
-`mdrepo` searches upward from the working directory for the nearest supported project marker:
+Run CI at the checkout root. Discovery searches upward from the working directory.
+For `check`, `fix` and `doctor` with an existing first input, it starts at that directory
+or the file's parent. These markers identify the project.
 
 1. `pyproject.toml` containing `[tool.mdrepo]`;
 2. `mdrepo.toml`;
@@ -97,6 +99,10 @@ python3 -m mdrepo check .
 
 An explicit `--config` file is an additional overlay and does not change the discovered project
 root. Use `--root` when intentionally selecting another repository.
+
+Explicit document paths are relative to the working directory unless you set `--root`.
+From `docs/`, `mdrepo check .` selects that subtree. Use `mdrepo check` without a
+path to check the entire discovered project. The same scope rules apply to `fix`.
 
 `mdrepo` performs four distinct operations:
 

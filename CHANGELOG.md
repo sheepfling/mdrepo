@@ -5,6 +5,9 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Fixed relative document arguments from subdirectories. An explicit `.` now selects
+  that subtree. Omitting paths still selects the whole project. An explicit `--root`
+  remains the base for relative inputs.
 - Added `mdrepo doctor [PATH]` to explain discovery, configuration and graph roots.
 - Added `mdrepo graph --explain FILE` for shortest routes and incoming links.
 - Added selection and per-rule counts to summaries, skipped-check notices and manual

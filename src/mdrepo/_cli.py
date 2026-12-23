@@ -53,7 +53,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
-    common.add_argument("--root", type=Path, help="Explicit repository root.")
+    common.add_argument(
+        "--root",
+        type=Path,
+        help="Set the project root and resolve relative document paths from it.",
+    )
     common.add_argument(
         "--config",
         action="append",
@@ -140,11 +144,11 @@ def _build_parser() -> argparse.ArgumentParser:
     check = subparsers.add_parser(
         "check", parents=[common], help="Check repository policy.", epilog=rule_help
     )
-    check.add_argument(
-        "paths",
-        nargs="*",
-        help="Markdown files or directories; defaults to the project.",
+    path_help = (
+        "Files or directories relative to the working directory or explicit --root. "
+        "Use . for this directory. Omit paths for the full project."
     )
+    check.add_argument("paths", nargs="*", help=path_help)
     check.add_argument(
         "--show-suppressed",
         action="store_true",
@@ -155,11 +159,7 @@ def _build_parser() -> argparse.ArgumentParser:
     fix = subparsers.add_parser(
         "fix", parents=[common], help="Apply only unambiguous safe fixes.", epilog=rule_help
     )
-    fix.add_argument(
-        "paths",
-        nargs="*",
-        help="Markdown files or directories; defaults to the project.",
-    )
+    fix.add_argument("paths", nargs="*", help=path_help)
     fix.add_argument(
         "--dry-run",
         action="store_true",
@@ -226,10 +226,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _load_for_namespace(namespace: argparse.Namespace) -> _config.LoadedConfig:
-    paths = list(getattr(namespace, "paths", []))
-    if namespace.command == "doctor" and namespace.scope is not None:
-        paths = [namespace.scope]
-    cwd = _configuration_start(paths=paths, explicit_root=getattr(namespace, "root", None))
+    cwd = _prepare_inputs(namespace)
     overrides = list(getattr(namespace, "set", []))
 
     output_format = getattr(namespace, "format", None)
@@ -323,17 +320,34 @@ def _starter_configuration(*, orphan_roots: list[str], standalone: bool) -> str:
     )
 
 
-def _configuration_start(*, paths: list[str], explicit_root: Path | None) -> Path:
-    if explicit_root is not None or not paths:
-        return Path.cwd()
-    first = Path(paths[0]).expanduser()
-    if not first.is_absolute():
-        first = Path.cwd() / first
-    if first.exists() and first.is_file():
+def _prepare_inputs(namespace: argparse.Namespace) -> Path:
+    """Anchor explicit document paths before discovery can change their base."""
+
+    cwd = Path.cwd()
+    if getattr(namespace, "root", None) is not None:
+        return cwd
+
+    def anchor(value: str) -> str:
+        # Keep the final symlink intact for input validation.
+        return str(cwd / Path(value).expanduser())
+
+    if namespace.command in {"check", "fix"} and namespace.paths:
+        namespace.paths = [anchor(value) for value in namespace.paths]
+        first = Path(namespace.paths[0])
+    elif namespace.command == "doctor" and namespace.scope is not None:
+        namespace.scope = anchor(namespace.scope)
+        first = Path(namespace.scope)
+    else:
+        # Graph queries always use the project containing the working directory.
+        if namespace.command == "graph" and namespace.explain is not None:
+            namespace.explain = anchor(namespace.explain)
+        return cwd
+
+    if first.is_file():
         return first.resolve().parent
-    if first.exists() and first.is_dir():
+    if first.is_dir():
         return first.resolve()
-    return Path.cwd()
+    return cwd
 
 
 def _dispatch(

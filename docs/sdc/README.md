@@ -22,8 +22,10 @@ resolve the discrepancy against this section.
 
 ### S1. Establish scope
 
-Use the explicit root or search upward from the working directory for the nearest
-mdrepo configuration. Fall back to the nearest Git root, then the working directory.
+Use the explicit root if provided. Otherwise start discovery at the working directory.
+For `check`, `fix` and `doctor` with an existing first input, start at that directory
+or the file's parent. Search upward for the nearest mdrepo configuration. Fall back
+to the nearest Git root, then the starting directory.
 At the root, apply `[tool.mdrepo]` in `pyproject.toml`, then `mdrepo.toml`, then
 `.mdrepo.toml`. Apply explicit overlays in order, then dotted overrides. Merge tables,
 replace lists and scalars, and prepend the built-in exclusions to the final exclusion list.
@@ -32,6 +34,9 @@ Preserve pattern order and repeats. Reject unknown keys and rule IDs.
 Discover regular, non-symlink Markdown files matching the [configured scope](../configuration.md).
 Skip Git-ignored sources by default. Explicit paths narrow the files diagnosed or edited.
 They cannot admit excluded files or shrink the graph used to determine reachability.
+Resolve relative document arguments from the working directory or explicit `--root`.
+Discovery must never redirect an explicit file to a namesake at the project root.
+Omitting paths selects the full project.
 
 ### S2. Resolve destinations
 

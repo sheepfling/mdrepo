@@ -85,6 +85,11 @@ three discovered documents and a change in the MDR101 setting. Then run
 Expect a direct route from the README to the guide and no incoming links to the
 lost page. Check just `docs` with `--summary` and expect one of three documents selected.
 
+Also try two different files named `README.md`, one at the root and one in `docs/`.
+The original preview from `docs/` targeted the top-level file. Now
+`mdrepo fix README.md --dry-run` from there targets only `docs/README.md`.
+If the local copy is missing, the command reports an input error.
+
 ## Unaided walkthrough
 
 Prepare a fresh copy of the sample through initialization. Add `private/draft.md`
