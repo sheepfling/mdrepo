@@ -1,82 +1,92 @@
 # Adopting rumdl and mdrepo
 
-Use this guide to add Markdown checks to an existing repository while preserving its current
-configuration and CI structure. `rumdl` checks Markdown documents; `mdrepo` checks local links,
-repository paths, and reachability across the documentation set. Keep each tool's configuration
-and CI command explicit.
+Run both tools in **the repository whose Markdown you want to check**. A docs-only
+repository works too. You need Git and Python, with no checkout of mdrepo itself.
+
+- **Setting up a repository?** Start below and commit the setup once.
+- **Just cloned a configured repository?** [Install the tools](#2-install-both-tools)
+  from the committed dependencies and [run both checks](#4-run-both-checks).
+- **Matching a CI failure?** [Reproduce a clean checkout](ci-integration.md#reproduce-ci-locally)
+  of the revision the runner checked.
 
 ## 1. Inspect the repository
 
-Before changing files, identify:
+Open a terminal at the top of your checkout. If you need a clone, replace `REPO_URL`
+with your repository's Git URL and choose a new directory.
 
-- the Markdown directories that should be checked and any generated, vendored, or archived content
-  to exclude;
-- the documentation entry points readers should be able to reach, such as `README.md` or
-  `docs/index.md`;
-- existing rumdl, Markdown, Python dependency, pre-commit, and CI configuration;
-- the Python version already used by the project's CI.
+```bash
+git clone REPO_URL my-project
+cd my-project
+```
 
-Do not replace existing lint or CI configuration wholesale. Add these tools to the project's
-existing development environment and quality job where practical.
+Run `git rev-parse --show-toplevel` to confirm the root and `git ls-files '*.md'` to
+see tracked pages. Decide which generated, archived or vendored trees belong in scope.
+Identify the pages readers start from, such as `README.md` or `docs/index.md`.
+
+Check existing dependency files, lockfiles, `pyproject.toml`, rumdl and mdrepo settings,
+pre-commit hooks and CI jobs. Keep existing settings and add only what is missing.
+Check which Python versions are available locally and on the runner.
 
 ## 2. Install both tools
 
-Declare both tools in the consuming project's existing development dependency group in
-`pyproject.toml`. Keep version constraints there, aligned with the Python versions the project
-supports and its normal dependency-update policy. For a PEP 621 project, the entries look like:
+If your clone already has `requirements-markdown.txt`, keep its pins and skip to
+[environment setup](#set-up-a-local-environment). For a new setup without a
+development dependency group, create
+**`requirements-markdown.txt`** at the root with these two lines.
+
+```text
+mdrepo==0.0.1
+rumdl==0.2.79
+```
+
+This example uses Python 3.11 because the pinned mdrepo release requires 3.11 or
+newer. For Python 3.10, choose a build that declares 3.10 support and make it
+available to both environments. Keep one set of pins in version control.
+
+**Already using a dependency manager?** Add both tools to the existing development
+group, update the lockfile and use the project's usual sync command locally and in
+CI. For a Python package with a `dev` extra that can be `python -m pip install -e ".[dev]"`.
+Skip the separate requirements file and replace the install step in the CI examples.
+
+### Set up a local environment
+
+For the requirements file approach, create an environment once per clone.
+On macOS or Linux, run the following from the root.
+
+```bash
+python3.11 -m venv .venv-markdown
+. .venv-markdown/bin/activate
+```
+
+On Windows, use PowerShell instead.
+
+```powershell
+py -3.11 -m venv .venv-markdown
+.\.venv-markdown\Scripts\Activate.ps1
+```
+
+With the environment active, install and verify both tools.
+
+```bash
+python -m pip install -r requirements-markdown.txt
+rumdl --version
+python -m mdrepo --version
+```
+
+In a new terminal, repeat just the activation step. Reinstall when the pins change.
+Add `.venv-markdown/` and `.rumdl_cache/` to `.gitignore` if needed.
+
+## 3. Configure the repository once
+
+Run `python -m mdrepo config` and check `root` and `sources`. If mdrepo already has
+configuration, edit it in place. Use [the configuration guide](configuration.md)
+for the corresponding `[tool.mdrepo]` tables in an existing `pyproject.toml`.
+
+For a new setup where readers start at `README.md`, create **`mdrepo.toml`**
+in the root.
 
 ```toml
-[project.optional-dependencies]
-dev = [
-    "mdrepo",
-    "rumdl",
-]
-```
-
-If the project already has a `dev` extra, add the tools to that list instead of replacing it.
-Resolve or update the project's lockfile with its package manager, then install the project extra
-in the local environment:
-
-```bash
-python -m pip install -e ".[dev]"
-```
-
-Use the corresponding sync or install command for projects managed by uv, Poetry, or another
-package manager. CI should install the same project dependency set and honor the project's lockfile
-policy rather than duplicating tool versions in workflow files.
-
-Check that the selected `mdrepo` build supports every Python version in the project's CI matrix.
-Package metadata enforces `Requires-Python`; if no published build matches, use the source checkout
-being evaluated or wait for a compatible release instead of bypassing that requirement. The
-`init` command is also available only in builds that include it.
-
-## 3. Create or review mdrepo configuration
-
-From the repository root, inspect the current policy before creating anything.
-
-```bash
-mdrepo doctor
-mdrepo check . --summary
-```
-
-Verify the root, configuration files and selected count. If the installed build
-predates `doctor`, use `mdrepo config` to inspect the root and sources.
-If a configuration already exists, edit it in place. Otherwise, choose actual
-entry pages and use `init` when available. For example, a project with two entry
-pages could run the following command.
-
-```bash
-mdrepo init --orphan-root README.md --orphan-root docs/index.md
-```
-
-Pass only entry documents that exist and should anchor the documentation graph. Omit an entry
-point you do not use. `mdrepo init` creates `mdrepo.toml` without editing `pyproject.toml`
-and refuses to overwrite an existing configuration.
-
-If your installed build predates `init`, create `mdrepo.toml` manually with the equivalent
-settings:
-
-```toml
+# mdrepo.toml
 include = ["*.md", "**/*.md"]
 respect-gitignore = true
 
@@ -85,32 +95,27 @@ check-missing-targets = false
 
 [orphans]
 enabled = true
-roots = ["README.md", "docs/index.md"]
+roots = ["README.md"]
 ```
 
-Use only entry paths that exist in your repository. This starter leaves missing-target checks to
-rumdl, like the `mdrepo init` default.
+Review the file patterns and choose real entry pages. If you have a second
+independent entry page, add it to `roots`. To defer reachability checks, omit
+the entire `[orphans]` table. Use `exclude` above `[links]` to narrow discovery.
 
-Review the `include` and `respect-gitignore` settings against the repository. Add an `exclude` list
-for Markdown that should not be checked. The `mdrepo init` default leaves orphan detection disabled
-unless you pass one or more `--orphan-root` options. The manual example above enables it because it
-sets `enabled = true` and supplies roots; set it to `false` if you want to defer graph checks.
+On builds that list `init` in `python -m mdrepo --help`, you can generate the
+sidecar with `python -m mdrepo init --orphan-root README.md` **instead of** creating
+it by hand. Use this only when no configuration exists. Review the generated
+scope and roots. The pinned release above uses the manual setup.
 
-By default, `mdrepo` leaves missing-file and heading-fragment checks disabled so rumdl can own
-those checks through `MD057` and `MD051`. If you are not using rumdl and want mdrepo's missing
-local-target checks, set `check-missing-targets = true` in the `[links]` table of `mdrepo.toml`.
-When the installed build provides `init`, the command-line equivalent is:
+Keep ordinary missing files and heading fragments with rumdl (`MD057` and `MD051`).
+Leave mdrepo's `MDR004` off in this workflow. Each tool reads its own settings,
+so review exclusions in both.
 
-```bash
-mdrepo init --standalone
-```
-
-For example, `mdrepo init --standalone --orphan-root README.md` enables both standalone
-missing-target checks and orphan detection rooted at `README.md`.
-
-Configure rumdl in its own supported config file, commonly `pyproject.toml`:
+If rumdl has no configuration, these tables can be the entire **`pyproject.toml`**
+at the root, even in a non-Python repository.
 
 ```toml
+# pyproject.toml
 [tool.rumdl]
 line-length = 100
 extend-enable = ["MD060"]
@@ -123,39 +128,63 @@ line-length = 100
 tables = false
 ```
 
-`MD060` pads Markdown table cells so their pipes line up in the plain-text source. This is
-source formatting, not a change to the table's rendered column alignment. Add `MD060` to any
-existing `extend-enable` list rather than replacing other enabled rules. The `aligned` style
-matches mdrepo's own repository defaults; `rumdl check --fix .` applies the formatting and
-`rumdl check .` reports drift without editing files. Setting `MD013.tables = false` lets wide
-tables stay aligned without relaxing the line-length check for prose.
+This aligns table pipes in the source while keeping the 100-character prose limit.
+If rumdl is already configured, merge any desired rules into the existing settings.
 
-`mdrepo init` deliberately does not edit rumdl settings or merge text into an existing project
-file. See the [configuration guide](configuration.md) for mdrepo options and scope behavior.
+## 4. Run both checks
 
-## 4. Run checks locally
-
-Review the scope again with `mdrepo doctor`. To test navigation, pick an existing
-page and run `mdrepo graph --explain path/to/page.md`. Check that the displayed route
-matches how readers should find it. For an unexpected result, see the
-[troubleshooting guide](rules.md#which-files-did-mdrepo-check).
-
-Review `mdrepo fix . --dry-run` before writing. It can exit 1 for proposed edits or
-manual findings. Apply any intended changes, then run both checks read-only.
+From the checkout root, finish formatting, tests and documentation generation first.
+Run each command separately so you can see both results.
 
 ```bash
-rumdl check --fix .
-mdrepo fix .
 rumdl check .
 python -m mdrepo check .
 ```
 
-Review and commit any resulting Markdown changes and the configuration. A clean local run should
-use the same dependency versions and project root as CI.
+Both commands are read-only. Both should exit `0`. A successful mdrepo check
+can be silent. Run `python -m mdrepo check . --summary` for counts.
 
-## 5. Add both checks to CI
+### Verify the setup
 
-Add the install step to the existing environment setup and run both commands after file generation,
-formatting, and tests. Keep them as separate steps so CI reports which policy failed. The
-[CI integration guide](ci-integration.md) provides examples for GitHub Actions, GitLab CI, and
-Azure Pipelines, plus the shared command and ordering contract.
+Try this in a scratch repository with the settings above. Create two files.
+
+**`README.md`**
+
+```markdown
+# Start
+
+[Guide](docs/guide.md)
+```
+
+**`docs/guide.md`**
+
+```markdown
+# Guide
+```
+
+1. Run both checks. Both pass.
+2. Append a blank line and `[Missing](missing.md)` to the README. Only rumdl
+   reports the missing file (`MD057`). Remove the added lines.
+3. Add `unlinked.md` containing `# Unlinked`. Only mdrepo reports the unreachable
+   page (`MDR101`). Link it from the README and rerun both checks.
+
+### Repair locally
+
+For formatting, run `rumdl check --fix .` and inspect `git diff`. Then preview
+repository edits with `python -m mdrepo fix . --dry-run --format text`. Exit `1`
+can mean a proposed edit or a finding that needs attention. Apply only reviewed
+edits, for example `python -m mdrepo fix README.md --diff`. Review the diff again
+and rerun both read-only checks. See [troubleshooting](rules.md#which-files-did-mdrepo-check)
+if a page is missing from the scan.
+
+## 5. Share the workflow
+
+Add the [GitHub Actions](ci-integration.md#github-actions),
+[GitLab CI](ci-integration.md#gitlab-ci) or [Azure Pipelines](ci-integration.md#azure-pipelines)
+steps to your repository. Review `git status --short`. Commit the dependency file
+or lockfile, both tools' settings, relevant ignore rules, CI changes and intended
+Markdown edits. Leave the virtual environment and caches out of Git.
+
+[Check the committed tree locally](ci-integration.md#reproduce-ci-locally), then push
+your branch and open the CI run for that revision. Verify that both checks ran and
+passed. Subsequent clones only need the install and check steps.

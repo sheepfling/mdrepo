@@ -66,11 +66,15 @@ selected yet excluded from the graph when `respect-gitignore = false`.
 - `disabled_rules` maps disabled IDs to their first blocking setting. The report
   also includes `include`, `exclude`, `respect_gitignore` and `fail_on`.
 
-To inspect routes in JSON, use `mdrepo graph --explain FILE --graph-format json`.
+To inspect routes in JSON, use `mdrepo graph --explain FILE --format json`.
 The result gives `path`, eligible `roots`, `status`, `route` and distinct `incoming`
 pages. A route includes both endpoints. An empty route means `unreachable` with
 eligible roots or `unknown` without them. In the full graph JSON, check `roots`
 before interpreting `unreachable`, which lists all unvisited nodes.
+
+Use `mdrepo graph --format json` for the whole graph or `mdrepo graph --graph-format dot`
+for Graphviz. An explicit `--graph-format` takes precedence over `--format json`.
+Graph output defaults to text even if the project's diagnostic `output` is JSON.
 
 ## Paired configuration with rumdl
 

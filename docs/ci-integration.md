@@ -1,90 +1,214 @@
 # CI integration
 
-This guide documents `mdrepo` as a standalone repository-policy check. It does not require,
-invoke, or configure another formatter or repository tool.
+Use the same committed settings, tool versions and checkout root on a workstation
+and on a runner. Start with [one-time repository setup](adopting.md) if you
+haven't configured the tools yet.
 
-This repository is itself a working integration example: its `pyproject.toml` contains independent
-`[tool.rumdl]` and `[tool.mdrepo]` tables, its pre-commit files show both hook modes, and its
-GitHub Actions workflow runs the same provider-neutral validation runner used locally.
+- [Test a clean checkout locally](#reproduce-ci-locally)
+- [GitHub Actions](#github-actions) · [GitLab CI](#gitlab-ci) · [Azure Pipelines](#azure-pipelines)
+- [Local pre-commit hooks](#pre-commit-integration) · [Different results in CI](#different-results-in-ci)
 
-For a step-by-step workflow that preserves an existing repository's settings, see
-[Adopting rumdl and mdrepo](adopting.md). This page provides reusable CI commands and examples.
+## Installation
 
-The important integration rule is sequencing: run formatters, tests, and generated-artifact steps
-first, then run the final read-only checks from the repository root:
+The jobs below use Python 3.11 and the
+[committed requirements-markdown.txt](adopting.md#2-install-both-tools).
+They work in a repository with no Python package. If you already manage tools in a
+locked development group, use its install command everywhere instead.
 
-This repository enables rumdl `MD029` with `style = "ordered"` and rumdl `MD060` with
-`style = "aligned"` in `pyproject.toml`. The local pre-commit hook runs rumdl with `--fix`, and
-the CI runner's `--fix` mode applies the same step before its read-only checks.
+1. Check out the revision under test, including the Markdown, linked assets and
+   configuration. Start in **your repository root**. If the job checks out several
+   repositories, set the working directory to the one being checked.
+2. Install the committed dependencies on the runner. A local virtual environment,
+   a wheel on a developer's machine and uncommitted files won't travel with Git.
+3. Finish your normal formatting, tests and generation. If another job creates
+   required files, restore its artifacts at the expected paths before checking.
+4. Run the two [read-only checks](#invocation-contract) as separate steps. Keep
+   initialization and repairs local. The runner should fail on either tool's errors.
+
+## Reproduce CI locally
+
+After committing your changes, run this from your repository root on macOS or
+Linux. Choose an unused sibling directory. The clone contains the checked-out
+commit and leaves local edits and untracked files behind.
 
 ```bash
-rumdl check --fix .
-python -m mdrepo fix .
-python -m pytest
-# build and validate generated artifacts, if applicable
+git clone --no-local . ../markdown-ci-check
+cd ../markdown-ci-check
+git rev-parse HEAD
+python3.11 -m venv .venv-markdown
+. .venv-markdown/bin/activate
+python -m pip install -r requirements-markdown.txt
+# Run the project's normal formatting, tests and generation here.
 rumdl check .
 python -m mdrepo check .
 ```
 
-`python -m mdrepo check .` is repository-root and configuration sensitive. Running it from a
-subdirectory, before generated files are produced, or before formatters finish can validate a
-different tree or configuration than the one CI ultimately publishes.
+On Windows use the [PowerShell environment commands](adopting.md#set-up-a-local-environment)
+in place of the two virtual environment lines. For a hosted failure, compare
+`git rev-parse HEAD` with the runner's revision. Fetch and check out that exact
+revision before installing if it differs, including a pull request's test merge
+when applicable. A clean clone still uses your local OS and Git settings.
 
-## Installation
+## GitHub Actions
 
-Pin `mdrepo` in the consuming project's development dependencies:
+For a new workflow, save this as **`.github/workflows/markdown.yml`**. If your
+existing job already checks out the repository and installs the tools, append
+just the two named check steps after any generation.
 
-```toml
-[project.optional-dependencies]
-dev = [
-    "mdrepo==0.0.1",
-    "rumdl>=0.2.49,<0.3",
-]
+```yaml
+name: Markdown
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install Markdown tools
+        run: python -m pip install -r requirements-markdown.txt
+      - name: Check Markdown with rumdl
+        id: rumdl
+        run: rumdl check .
+      - name: Check repository links with mdrepo
+        if: success() || (failure() && steps.rumdl.outcome == 'failure')
+        run: python -m mdrepo check .
 ```
 
-The version pin in this guide is a released consumer baseline, not a source-tree or development
-version. Update the pin when selecting a different release, and update the matching pre-commit pin
-below at the same time.
+The [step condition](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#failure-with-conditions)
+lets mdrepo report findings even when rumdl fails. A failed install skips the checks.
+After pushing, open **Actions → Markdown** for the revision and inspect both steps.
+For inline annotations, append `--format github` to the mdrepo command.
 
-Install it into the interpreter used by CI:
+## GitLab CI
+
+In **`.gitlab-ci.yml`**, these two jobs share installation steps through
+[`extends`](https://docs.gitlab.com/ci/yaml/#extends). Each runs in its own
+checkout. In an existing pipeline, select a stage after the required build and
+test jobs and make any generated inputs available to both.
+
+```yaml
+.markdown:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - python -m pip install -r requirements-markdown.txt
+
+rumdl:
+  extends: .markdown
+  script:
+    - rumdl check .
+
+mdrepo:
+  extends: .markdown
+  script:
+    - python -m mdrepo check .
+```
+
+## Azure Pipelines
+
+Save this as **`azure-pipelines.yml`** or reuse the relevant steps in your
+pipeline. Set the trigger to your branch. The
+[step condition](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/conditions)
+runs the second check even if the first fails.
+
+```yaml
+trigger:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.11"
+  - script: python -m pip install -r requirements-markdown.txt
+    displayName: Install Markdown tools
+  - script: rumdl check .
+    displayName: Check Markdown with rumdl
+  - script: python -m mdrepo check .
+    displayName: Check repository links with mdrepo
+    condition: succeededOrFailed()
+```
+
+## Different results in CI
+
+Run these commands in the failing job and in the local clone. Compare the
+revision, working directory, versions and loaded configuration.
 
 ```bash
-python -m pip install -e ".[dev]"
+git rev-parse HEAD
+git rev-parse --show-toplevel
+python --version
+rumdl --version
+python -m mdrepo --version
+python -m mdrepo config
 ```
+
+- **A target exists only locally.** Use `git ls-files -- path/to/file` to check
+  the committed spelling. Check for an untracked file, a sparse checkout, a
+  missing submodule or a skipped generation step. A case-sensitive runner can
+  expose a spelling mismatch hidden by a local filesystem.
+- **Different pages are checked.** Verify the job's working directory, both tools'
+  exclusions and [Git ignores](gitignore.md), including machine-specific excludes.
+  On builds that list `doctor` in `mdrepo --help`, run `mdrepo doctor path/to/page.md`
+  for the page in question.
+- **A command is missing.** Check the install log and active environment. Use
+  `rumdl` from that environment and the same `python` for pip and mdrepo.
+
+## Pre-commit integration
+
+For optional local checks, add these hooks to **`.pre-commit-config.yaml`**.
+Activate the environment containing both tools, install pre-commit using your
+project's normal process and run `pre-commit install` once per clone. Test with
+`pre-commit run --all-files`.
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: rumdl
+        name: Check Markdown with rumdl
+        entry: rumdl check .
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: mdrepo
+        name: Check repository links with mdrepo
+        entry: python -m mdrepo check .
+        language: system
+        pass_filenames: false
+        always_run: true
+```
+
+Both hooks check the whole configured tree, even when the only change deletes
+a linked asset. They rely on the active environment. Keep the remote checks
+in CI so a skipped local hook cannot bypass them.
 
 ## Invocation contract
 
-Run from the repository root. The reliable cross-platform command is:
+`rumdl check .` checks document formatting, ordinary missing files and heading
+fragments. `python -m mdrepo check .` checks repository policy independently.
+Neither invokes the other. Leave `links.check-missing-targets` off when using both.
 
-```bash
-python -m mdrepo check .
-```
-
-The check is read-only. `mdrepo fix .` may modify Markdown files. Use
-`mdrepo fix . --dry-run --format text` to preview changes without writing. Only diffs go
-to stdout. The preview sends counts and manual findings to stderr. With `check` or
-`fix`, skipped-check notices go to stderr even when you request JSON diagnostics.
-Diffs require text output.
-
-Use the exit status to decide whether to fail the job.
+Use each command's exit status. For mdrepo, the meanings are as follows.
 
 - `0` when no visible finding meets `fail-on` and a preview proposes no edits.
 - `1` when a visible finding meets `fail-on` or a preview proposes any edit.
-- `2` for configuration, invocation, discovery, parsing, or safe-fix failures.
+- `2` for configuration, invocation, discovery, parsing or safe-fix failures.
 
-The module command works identically in Windows PowerShell, macOS shells, and Linux shells. Using
-`python -m` selects the interpreter that owns the installed package and avoids dependence on a
-globally discoverable executable:
-
-```powershell
-# Windows PowerShell
-python -m mdrepo check .
-```
-
-```bash
-# macOS or Linux
-python3 -m mdrepo check .
-```
+For [local repairs](adopting.md#repair-locally), `mdrepo fix . --dry-run --format text`
+previews edits without writing. Diffs go to stdout. Counts and manual findings go
+to stderr. With `check` or `fix`, skipped-check notices go to stderr even when
+requesting JSON diagnostics.
 
 ## Configuration and discovery
 
@@ -107,8 +231,9 @@ path to check the entire discovered project. The same scope rules apply to `fix`
 4. **Orphan detection** optionally builds a document graph from configured `orphans.roots` and
    reports documents unreachable from those entry points.
 
-For a notes repository, make the scope explicit. The rumdl and mdrepo tables can live together in
-the same `pyproject.toml`, but each tool reads only its own table:
+For a notes repository, you can keep both tools in **one `pyproject.toml`** as an
+alternative to the separate `mdrepo.toml` in the adoption guide. Each tool reads
+its own table. This example excludes scratch directories from mdrepo.
 
 ```toml
 # mdrepo-doc-example
@@ -145,7 +270,8 @@ enabled = false
 ```
 
 This keeps link and case policy enabled while deferring orphan cleanup for historical content.
-Enable orphan detection after choosing deliberate entry documents:
+To enable orphan detection, replace the existing `[tool.mdrepo.orphans]` table
+with one that names your actual entry documents.
 
 ```toml
 [tool.mdrepo.orphans]
@@ -161,131 +287,3 @@ linked targets. When orphan analysis is enabled, Git-ignored Markdown documents 
 graph so they cannot create reachability or orphan noise. Explicit file and directory selections
 remain constrained by the resolved `include`/`exclude` policy. Symlinks are not admitted to the
 discovered document set.
-
-## Pre-commit integration
-
-For a published release, use a local hook with a pinned PyPI dependency. `pre-commit` creates an
-isolated environment and installs `mdrepo` into it:
-
-```yaml
-repos:
-  - repo: local
-    hooks:
-      - id: mdrepo
-        name: mdrepo repository policy
-        entry: mdrepo check .
-        language: python
-        additional_dependencies:
-          - mdrepo==0.0.1
-        pass_filenames: false
-        always_run: true
-```
-
-For an editable checkout or a repository that already installs its development tools, use a local
-system hook instead:
-
-```yaml
-repos:
-  - repo: local
-    hooks:
-      - id: mdrepo
-        name: mdrepo repository policy
-        entry: python -m mdrepo check .
-        language: system
-        types: [markdown]
-        pass_filenames: false
-        always_run: true
-```
-
-Both forms are read-only. They run from the repository root, check the complete configured
-document set, and return a nonzero status for policy findings or configuration failures. Use one
-form per consuming repository; the PyPI-backed form is the reproducible choice for released
-versions. The system form is convenient during local development, but its `python` command must
-resolve to the environment where `mdrepo` is installed; activate that environment before running
-pre-commit.
-
-## GitHub Actions
-
-The examples below install the published `mdrepo==0.0.1` baseline, which requires Python 3.11 or
-newer. Keep the interpreter compatible with the version pinned by your project.
-
-This minimal job runs from the checkout root and uses the same interpreter for installation and
-validation:
-
-```yaml
-name: Markdown repository policy
-
-on:
-  push:
-  pull_request:
-
-jobs:
-  mdrepo:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev]"
-      - run: rumdl check .
-      - run: python -m mdrepo check .
-```
-
-Keep the working directory at the checkout root unless `--root` intentionally selects another
-repository. Add the project's own formatter, test, and documentation-linter steps before the final
-`mdrepo` command; `mdrepo` neither invokes nor depends on them.
-
-## GitLab CI
-
-Add the check commands to an existing Python job where possible. This standalone example uses the
-same released development dependencies as the GitHub Actions example:
-
-```yaml
-stages:
-  - quality
-
-markdown-policy:
-  stage: quality
-  image: python:3.11-slim
-  before_script:
-    - python -m pip install --upgrade pip
-    - python -m pip install -e ".[dev]"
-  script:
-    - rumdl check .
-    - python -m mdrepo check .
-```
-
-GitLab runs scripts from the checked-out project directory by default. Keep generated-file,
-formatter, and test commands before these read-only checks.
-
-## Azure Pipelines
-
-This job also uses Python 3.11 for the released `mdrepo==0.0.1` baseline:
-
-```yaml
-trigger:
-  - main
-
-pool:
-  vmImage: ubuntu-latest
-
-steps:
-  - checkout: self
-  - task: UsePythonVersion@0
-    inputs:
-      versionSpec: "3.11"
-      addToPath: true
-  - script: |
-      python -m pip install --upgrade pip
-      python -m pip install -e ".[dev]"
-    displayName: Install Markdown tools
-  - script: rumdl check .
-    displayName: Check Markdown style
-  - script: python -m mdrepo check .
-    displayName: Check repository Markdown policy
-```
-
-Add project-specific build, formatter, and test steps before the two policy checks. In an existing
-pipeline, reuse its setup and dependency steps instead of duplicating them.
