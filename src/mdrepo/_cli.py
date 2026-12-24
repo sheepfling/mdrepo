@@ -55,7 +55,7 @@ class _Arguments(argparse.Namespace):
     dry_run: bool
     diff: bool
     explain: str | None
-    graph_format: _GraphFormat
+    graph_format: _GraphFormat | None
     rule_id: str | None
     effective: bool
 
@@ -68,7 +68,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit status."""
 
     parser = _build_parser()
-    namespace = parser.parse_args(argv, namespace=_Arguments())
+    arguments = sys.argv[1:] if argv is None else argv
+    if not arguments:
+        parser.print_help(file=sys.stderr)
+        return 2
+    namespace = parser.parse_args(arguments, namespace=_Arguments())
     try:
         if namespace.command == "init":
             return _init(namespace=namespace, stdout=sys.stdout)
@@ -134,10 +138,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         prog="mdrepo",
-        description=(
-            "Repository-aware Markdown link and document-graph policy checks that complement rumdl."
+        description="Check Markdown links and page reachability across a repository.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Try these read-only commands from your project root\n"
+            "  mdrepo doctor\n"
+            "  mdrepo check . --summary\n"
+            "  mdrepo rules MDR002 --format text\n"
+            "  mdrepo fix README.md --dry-run --format text"
         ),
-        epilog="Start with mdrepo doctor, then run mdrepo check . --summary. Both are read-only.",
         parents=[common],
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -146,6 +155,9 @@ def _build_parser() -> argparse.ArgumentParser:
     init = subparsers.add_parser(
         "init",
         help="Create a starter mdrepo.toml without overwriting existing configuration.",
+        description="Create mdrepo.toml in a project without existing mdrepo settings.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Enable reachability checks from the README\n  mdrepo init --orphan-root README.md",
     )
     init.add_argument(
         "--root",
@@ -169,19 +181,30 @@ def _build_parser() -> argparse.ArgumentParser:
         "doctor",
         parents=[common],
         help="Inspect configuration, discovery and graph roots without reading Markdown.",
-        epilog="Use mdrepo rules --effective for rule settings and mdrepo config for full JSON.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Inspect one file or review all settings\n"
+            "  mdrepo doctor docs/guide.md\n"
+            "  mdrepo config"
+        ),
     )
     doctor.add_argument(
         "scope", nargs="?", metavar="PATH", help="Explain a file's inclusion or count a directory."
     )
 
-    rule_help = (
-        "Look up repair steps by ID with mdrepo rules MDR007. "
-        "Inspect file selection with mdrepo doctor PATH."
-    )
     summary_help = "Show document scope, severity, suppression and per-rule counts on stderr."
     check = subparsers.add_parser(
-        "check", parents=[common], help="Check repository policy.", epilog=rule_help
+        "check",
+        parents=[common],
+        help="Check repository policy.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples\n"
+            "  mdrepo check . --summary\n"
+            "  mdrepo check README.md --select MDR002\n"
+            "  mdrepo check . --set links.check-missing-targets=true\n\n"
+            "Look up a finding with mdrepo rules MDR002 or inspect scope with mdrepo doctor."
+        ),
     )
     path_help = (
         "Files or directories relative to the working directory or explicit --root. "
@@ -196,7 +219,17 @@ def _build_parser() -> argparse.ArgumentParser:
     check.add_argument("--summary", action="store_true", help=summary_help)
 
     fix = subparsers.add_parser(
-        "fix", parents=[common], help="Apply only unambiguous safe fixes.", epilog=rule_help
+        "fix",
+        parents=[common],
+        help="Apply only unambiguous safe fixes.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Preview without writing\n"
+            "  mdrepo fix README.md --dry-run --format text\n\n"
+            "Apply the edits and print the diff\n"
+            "  mdrepo fix README.md --diff --format text\n\n"
+            "Look up a finding with mdrepo rules MDR002."
+        ),
     )
     fix.add_argument("paths", nargs="*", help=path_help)
     fix.add_argument(
@@ -223,6 +256,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "graph",
         parents=[common],
         help="Render the document graph or explain how a page is reached.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples\n"
+            "  mdrepo graph --explain docs/guide.md\n"
+            "  mdrepo graph --format json\n"
+            "  mdrepo graph --graph-format dot"
+        ),
     )
     graph.add_argument("paths", nargs="*", help=argparse.SUPPRESS)
     graph.add_argument(
@@ -233,8 +273,7 @@ def _build_parser() -> argparse.ArgumentParser:
     graph.add_argument(
         "--graph-format",
         choices=get_args(_GraphFormat),
-        default="text",
-        help="Graph serialization format.",
+        help="Graph output. Overrides --format json. Defaults to text.",
     )
 
     rules = subparsers.add_parser(
@@ -244,6 +283,13 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "Show built-in defaults, including disabled rules. Use --select and --ignore "
             "to filter the catalog. Run mdrepo config to inspect project settings."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Show a repair example\n"
+            "  mdrepo rules MDR002 --format text\n\n"
+            "Explain whether a check is enabled\n"
+            "  mdrepo rules MDR004 --effective"
         ),
     )
     rules.add_argument(
@@ -260,7 +306,14 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="Show an example, repair steps and a read-only command for one rule.",
     )
-    subparsers.add_parser("config", parents=[common], help="Print resolved configuration as JSON.")
+    subparsers.add_parser(
+        "config",
+        parents=[common],
+        help="Print resolved configuration as JSON.",
+        description="Show the root, source files and effective settings as JSON.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Try a setting without editing a file\n  mdrepo config --set orphans.enabled=true",
+    )
     return parser
 
 
@@ -300,7 +353,8 @@ def _init(*, namespace: _Arguments, stdout: TextWriter) -> int:
     if loaded.sources:
         sources = ", ".join(str(path) for path in loaded.sources)
         raise _CliError(
-            f"mdrepo configuration already exists ({sources}); refusing to overwrite it"
+            f"mdrepo configuration already exists ({sources}); refusing to overwrite it. "
+            "Run mdrepo config from the project root and edit the existing settings."
         )
 
     destination = loaded.root / "mdrepo.toml"
@@ -507,10 +561,16 @@ def _show_graph(
     stdout: TextWriter,
 ) -> int:
     if namespace.paths:
-        raise _CliError("graph is repository-wide and does not accept path filters")
+        raise _CliError(
+            "graph is repository-wide and does not accept path filters. "
+            "Use mdrepo graph --explain FILE to inspect one page."
+        )
+    graph_format = namespace.graph_format
+    if graph_format is None:
+        graph_format = "json" if namespace.format == "json" else "text"
     target = None
     if namespace.explain is not None:
-        if namespace.graph_format == "dot":
+        if graph_format == "dot":
             raise _CliError("graph --explain requires --graph-format text or json")
         target = resolve_input(root=loaded.root, raw_path=namespace.explain)
         if not target.is_file():
@@ -530,14 +590,14 @@ def _show_graph(
             graph=result.graph,
             root=result.root,
             target=target,
-            as_json=namespace.graph_format == "json",
+            as_json=graph_format == "json",
             stream=stdout,
         )
         return 0
     _write_graph(
         graph=result.graph,
         root=result.root,
-        graph_format=namespace.graph_format,
+        graph_format=graph_format,
         stream=stdout,
     )
     return 0

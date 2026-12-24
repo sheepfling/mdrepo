@@ -1,40 +1,34 @@
 # mdrepo
 
-[Specification, design and conformance](docs/sdc/README.md)
-
-> **Portable links. Reachable docs. Exceptions that do not quietly live forever.**
-
 [![Python 3.10+][python-badge]][python]
 [![License: MIT][license-badge]][license]
 [![Typing: strict Pyright][typing-badge]][typing]
 [![Lint: Ruff][ruff-badge]][ruff]
 [![pre-commit][pre-commit-badge]][pre-commit]
 
-Most Markdown linters stop at the file boundary. `mdrepo` starts at the repository boundary.
-
-`mdrepo` is a focused Python 3.10+ CLI for policies that require cross-platform filesystem
-semantics or a view of the complete documentation set. It complements [rumdl][rumdl] rather than
-replacing it.
-
-It catches repository-level problems such as:
-
-- backslash links and machine-local absolute paths;
-- links that escape the repository root;
-- path spelling that differs from exact on-disk case;
-- Markdown pages unreachable from configured entry documents;
-- expired exceptions and exceptions that no longer suppress anything.
-
-`mdrepo` is deterministic and offline. It performs no HTTP crawl, documentation-site build,
-Node.js or npm orchestration, subprocess wrapping, or public plugin discovery.
+`mdrepo` checks Markdown links against the files in your repository. It catches
+machine-local paths, incorrect capitalization and links into ignored directories.
+It can also find pages readers cannot reach from your README and flag stale exceptions.
+It runs offline and works alongside [rumdl][rumdl].
 
 ## Quick start
 
-From the mdrepo checkout, install the command. Switch to the repository you want
-to check. Both inspection commands below leave your files unchanged.
+Use an active virtual environment. Choose one installation method.
+
+- **Published release** — Run `python -m pip install --upgrade mdrepo`.
+- **Downloaded wheel** — Run `python -m pip install` followed by the path to the `.whl` file.
+- **Source checkout** — Run `python -m pip install .` in the mdrepo checkout.
+
+This checkout supports Python 3.10 and newer. Older releases require Python 3.11
+and may lack newer commands. If `mdrepo --help` does not list `doctor`, use a
+current wheel or install from this checkout.
+
+### Check without writing
+
+From the root of the repository you want to check, run these commands.
+No configuration file is required.
 
 ```bash
-uv tool install .
-cd /path/to/repository
 mdrepo doctor
 mdrepo check . --summary
 ```
@@ -44,33 +38,31 @@ run `mdrepo doctor path/to/file.md` to see why. To trace how readers can reach a
 run `mdrepo graph --explain path/to/file.md`. See the
 [troubleshooting examples](docs/rules.md#which-files-did-mdrepo-check).
 
-Use the ID from a finding to get a repair example and a read-only command in the terminal.
-The [rule reference](docs/rules.md) covers settings and edge cases.
-Preview edits before applying them.
+### Preview one repair
+
+Try the [two-file example](docs/quickstart.md#try-one-repair) in a fresh directory
+or use the file and rule ID from your own check. For example, if `docs/guide.md`
+exists, `MDR002` can turn a root-relative link in `README.md` into a portable one.
 
 ```bash
-mdrepo rules MDR007
-mdrepo fix . --dry-run
+mdrepo rules MDR002
+mdrepo fix README.md --dry-run
 ```
 
-The preview sends diffs to stdout and findings that need manual review to stderr.
-It exits with `1` if it proposes edits or a finding meets the failure threshold.
-An empty diff with exit `1` means you need to review the reported finding.
-After reviewing the diff, run `mdrepo fix .` and then `mdrepo check .` in the same directory.
-For a new project, `mdrepo init` creates an optional starter configuration.
-See [adoption](docs/adopting.md) for choosing entry pages and pairing with rumdl.
-
-To check the mdrepo checkout itself during development, run `uv sync --extra dev`
-and `uv run python -m mdrepo check .` there.
-
-Diagnostics are stable and source-located:
-
-```text
-docs/setup.md:24:15: error MDR001 local destination uses backslashes instead of POSIX '/' separators
-  fix: normalize the local destination to a POSIX relative path
-notes.md:1:1: error MDR101 Markdown document is unreachable from every configured graph root
-  hint: Link the document into the graph or add a narrow structured exception.
+```diff
+-[Guide](/docs/guide.md)
++[Guide](docs/guide.md)
 ```
+
+The preview sends the diff to stdout and manual findings to stderr. Exit `1` is
+expected when an edit is available. With no diff, check stderr for the finding.
+To **write** the reviewed edits to that file, run `mdrepo fix README.md --diff`.
+Then run `mdrepo check . --summary` again.
+If your project defaults to JSON or GitHub output, add `--format text` to the
+rule lookup and both fix commands.
+
+Missing-file and orphan checks default to off. See [how to enable them](docs/quickstart.md#choose-what-to-check)
+or [pair mdrepo with rumdl](docs/adopting.md).
 
 ## Where `mdrepo` fits
 
@@ -189,14 +181,14 @@ remain outside the orphan graph, and links to them can still receive `MDR006`.
 
 ## Recommended workflow with rumdl
 
-Run rumdl's configured document formatting first, then repository-policy fixes, and finish with
-read-only checks:
+With [both tools installed](docs/adopting.md#2-install-both-tools), run rumdl's
+formatting first, then repository-policy fixes, and finish with read-only checks.
 
 ```bash
-uvx rumdl check --fix .
+rumdl check --fix .
 mdrepo fix .
-uvx rumdl check .
-python -m mdrepo check .
+rumdl check .
+mdrepo check .
 ```
 
 In CI, keep the two authorities visible and independent:
@@ -320,6 +312,8 @@ and an `mdrepo` self-check.
 
 ## Documentation
 
+- [Quick start and two-file example](docs/quickstart.md)
+- [Specification, design and conformance](docs/sdc/README.md)
 - [Rule reference and troubleshooting](docs/rules.md)
 - [Responsibility boundary](docs/responsibility-boundary.md)
 - [Configuration reference](docs/configuration.md)

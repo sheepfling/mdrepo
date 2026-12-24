@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 from typing import Final, cast
 
+import pytest
 from pydantic import ValidationError
 
 from mdrepo._compat import tomllib
@@ -32,6 +34,40 @@ def test_documented_release_pins_are_consistent() -> None:
 
     assert pins
     assert len(set(pins)) == 1
+
+
+def test_package_quickstart_repairs_the_documented_link(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with (ROOT / "pyproject.toml").open("rb") as stream:
+        readme = tomllib.load(stream)["project"]["readme"]
+    guide = (ROOT / readme).read_text(encoding="utf-8")
+    example = guide.split("## Try one repair\n", 1)[1].split("\n## ", 1)[0]
+    original = example.split("```markdown\n", 1)[1].split("```", 1)[0]
+    edit = example.split("```diff\n", 1)[1].split("```", 1)[0]
+    source = repository.write_bytes("README.md", original.encode())
+    repository.markdown("docs/guide.md", "# Guide\n")
+
+    # Pass the printed arguments directly to mdrepo, without invoking a shell.
+    commands = re.findall(r"^mdrepo (.+)$", example, re.MULTILINE)
+    check, lookup, preview, apply, recheck, explain = map(shlex.split, commands)
+    assert repository.run(monkeypatch, *check) == 1
+    assert "MDR002" in capsys.readouterr().out
+    assert repository.run(monkeypatch, *lookup) == 0
+    assert "MDR002" in capsys.readouterr().out
+    assert repository.run(monkeypatch, *preview) == 1
+    patch = capsys.readouterr().out
+    assert edit in patch
+    assert source.read_bytes() == original.encode()
+    assert repository.run(monkeypatch, *apply) == 0
+    assert capsys.readouterr().out == patch
+    assert source.read_bytes() == b"[Guide](docs/guide.md)\n"
+    assert repository.run(monkeypatch, *recheck) == 0
+    assert "2 of 2 documents selected" in capsys.readouterr().err
+    assert repository.run(monkeypatch, *explain) == 0
+    assert "Shortest route: README.md -> docs/guide.md" in capsys.readouterr().out
 
 
 def test_documented_file_order_and_exclude_example_match_discovery(

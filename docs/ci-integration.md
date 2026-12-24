@@ -42,9 +42,9 @@ dev = [
 ]
 ```
 
-The version pin in this guide is a released consumer baseline, not a source-tree or development
-version. Update the pin when selecting a different release, and update the matching pre-commit pin
-below at the same time.
+The pin shows a released baseline for `mdrepo check .` on Python 3.11 or newer.
+For the [quick start](quickstart.md), choose a build that lists `doctor` in
+`mdrepo --help`. When changing versions, update the matching pre-commit pin below.
 
 Install it into the interpreter used by CI:
 

@@ -5,6 +5,10 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Added a two-file quick start to the package description and examples to CLI help.
+  Running `mdrepo` without a command shows help on stderr and still exits with `2`.
+- Fixed `mdrepo graph --format json` and `graph --explain FILE --format json`
+  returning text. An explicit `--graph-format` still takes precedence.
 - Marked the package as typed and declared the Git-ignore adapters' public attribute
   types. Baseline exclusions now accept any iterable of patterns.
 - Exposed `gitignore_walk.GitIgnoreWalkEntry` through `mdrepo.gitignore`. The

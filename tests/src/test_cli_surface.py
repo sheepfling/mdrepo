@@ -5,9 +5,31 @@ from pathlib import Path
 
 import pytest
 
+from mdrepo._cli import main
 from mdrepo._compat import tomllib
 from tests.constants import TOOL_EXCEPTIONS_TABLE, TOOL_LINKS_TABLE, TOOL_TABLE
 from tests.support import RepositoryBuilder
+
+
+def test_no_command_shows_read_only_starting_points_on_stderr(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main([]) == 2
+    out, err = capsys.readouterr()
+    assert not out
+    assert "mdrepo doctor" in err
+    assert "mdrepo check . --summary" in err
+    assert "mdrepo fix README.md --dry-run" in err
+
+
+@pytest.mark.parametrize("command", ["init", "doctor", "check", "fix", "graph", "rules", "config"])
+def test_command_help_includes_a_runnable_example(
+    command: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main([command, "--help"])
+    assert exit_info.value.code == 0
+    assert f"\n  mdrepo {command} " in capsys.readouterr().out
 
 
 def test_repository_builder_rejects_paths_outside_root(repository: RepositoryBuilder) -> None:
@@ -128,7 +150,9 @@ def test_init_refuses_to_overwrite_existing_configuration(
     existing = repository.write_text("mdrepo.toml", "# keep this file\n")
 
     assert repository.run(monkeypatch, "init", "--root", str(repository.root)) == 2
-    assert "refusing to overwrite" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "refusing to overwrite" in error
+    assert "mdrepo config" in error
     assert existing.read_text(encoding="utf-8") == "# keep this file\n"
 
 
@@ -160,7 +184,33 @@ def test_graph_json_and_path_filter_error(
     assert payload["unreachable"] == []
 
     assert repository.run(monkeypatch, "graph", "README.md") == 2
-    assert "does not accept path filters" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert "does not accept path filters" in error
+    assert "mdrepo graph --explain FILE" in error
+
+
+def test_graph_formats_respect_explicit_choices_and_keep_text_default(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repository.markdown("README.md", "[Guide](docs/guide.md)\n")
+    repository.markdown("docs/guide.md", "# Guide\n")
+    repository.configure(f'{TOOL_TABLE}\noutput = "json"')
+    assert repository.run(monkeypatch, "graph") == 0
+    text = capsys.readouterr().out
+    assert "README.md -> docs/guide.md" in text
+
+    for view in ((), ("--explain", "docs/guide.md")):
+        assert repository.run(monkeypatch, "graph", *view, "--graph-format", "json") == 0
+        expected = json.loads(capsys.readouterr().out)
+        assert repository.run(monkeypatch, "graph", *view, "--format", "json") == 0
+        assert json.loads(capsys.readouterr().out) == expected
+        assert repository.run(monkeypatch, "--format", "json", "graph", *view) == 0
+        assert json.loads(capsys.readouterr().out) == expected
+
+    assert repository.run(monkeypatch, "graph", "--graph-format", "text", "--format", "json") == 0
+    assert capsys.readouterr().out == text
 
 
 def test_github_output_is_emitted_for_policy_diagnostics(

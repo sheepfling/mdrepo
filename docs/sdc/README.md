@@ -109,6 +109,8 @@ Expose the graph as text, JSON or DOT. For `graph --explain FILE`, show incoming
 pages and one shortest route from any eligible root, or distinguish an unreachable
 page from unknown reachability with no roots. Keep the full graph for this query.
 Break ties by configured root order, then sorted paths. Support text and JSON.
+For both views, honor `--graph-format` first, then an explicit `--format json`.
+Otherwise use text regardless of the configured diagnostic output.
 
 `doctor [PATH]` reports configuration sources, discovery scope and graph eligibility
 without parsing Markdown. It can explain a file excluded from discovery or the graph.
