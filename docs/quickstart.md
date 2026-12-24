@@ -4,6 +4,10 @@ Check Markdown links across a repository. Find paths that only work on one machi
 links into ignored directories and pages readers cannot reach from your README.
 Preview safe edits before changing any files.
 
+To use both tools in your own repository, follow the
+[rumdl and mdrepo setup](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md).
+It covers the first install, a teammate's fresh clone and the checks to run in CI.
+
 ## Check a project
 
 This version supports Python 3.10 and newer. If you already installed the wheel,

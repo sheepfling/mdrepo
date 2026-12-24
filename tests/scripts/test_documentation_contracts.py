@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Final, cast
 
@@ -34,6 +36,42 @@ def test_documented_release_pins_are_consistent() -> None:
 
     assert pins
     assert len(set(pins)) == 1
+
+
+def test_adoption_example_separates_missing_links_from_unreachable_pages(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    guide = (ROOT / "docs" / "adopting.md").read_text(encoding="utf-8")
+    for filename in ("mdrepo.toml", "pyproject.toml"):
+        config = guide.split(f"```toml\n# {filename}\n", 1)[1].split("```", 1)[0]
+        repository.write_text(filename, config)
+
+    rumdl = shutil.which("rumdl")
+    assert rumdl is not None, "Install the rumdl development dependency before running tests"
+
+    def check_documents() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [rumdl, "check", "."], cwd=repository.root, capture_output=True, text=True
+        )
+
+    readme, page = re.findall(r"```markdown\n(.*?)```", guide, re.DOTALL)
+    repository.markdown("docs/guide.md", page)
+    repository.markdown("README.md", readme + "\n[Missing](missing.md)\n")
+    missing = check_documents()
+    assert missing.returncode == 1 and "MD057" in missing.stdout
+    assert repository.run(monkeypatch, "check", ".") == 0
+
+    repository.markdown("README.md", readme)
+    repository.markdown("unlinked.md", "# Unlinked\n")
+    assert check_documents().returncode == 0
+    assert repository.run(monkeypatch, "check", ".") == 1
+    assert "MDR101" in capsys.readouterr().out
+
+    repository.markdown("README.md", readme + "\n[Unlinked](unlinked.md)\n")
+    assert check_documents().returncode == 0
+    assert repository.run(monkeypatch, "check", ".") == 0
 
 
 def test_package_quickstart_repairs_the_documented_link(

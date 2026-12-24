@@ -11,6 +11,11 @@ machine-local paths, incorrect capitalization and links into ignored directories
 It can also find pages readers cannot reach from your README and flag stale exceptions.
 It runs offline and works alongside [rumdl][rumdl].
 
+**Adding both tools to a repository?** Start with the [local setup](docs/adopting.md),
+then [test a clean clone](docs/ci-integration.md#reproduce-ci-locally) and
+[add the CI steps](docs/ci-integration.md#github-actions). This also works for
+repositories without a Python package.
+
 ## Quick start
 
 Use an active virtual environment. Choose one installation method.
@@ -181,34 +186,28 @@ remain outside the orphan graph, and links to them can still receive `MDR006`.
 
 ## Recommended workflow with rumdl
 
-With [both tools installed](docs/adopting.md#2-install-both-tools), run rumdl's
-formatting first, then repository-policy fixes, and finish with read-only checks.
-
-```bash
-rumdl check --fix .
-mdrepo fix .
-rumdl check .
-mdrepo check .
-```
-
-In CI, keep the two authorities visible and independent:
+With [both tools installed](docs/adopting.md#2-install-both-tools), run the same
+two read-only checks from the repository root on your machine and in CI.
 
 ```bash
 rumdl check .
-python -m mdrepo check . --format github
+python -m mdrepo check .
 ```
+
+If either fails, [repair locally](docs/adopting.md#repair-locally), review
+the changes and rerun both checks. Leave missing files and heading fragments
+to rumdl. Enable `MDR004` only for standalone missing-file checks.
 
 A green run means the Markdown layer and repository-policy layer are clean. It does not claim that
 remote websites respond or that a documentation generator can build the published site.
 
 ## CI integration
 
-See the [CI integration guide](docs/ci-integration.md) for `mdrepo`'s standalone installation,
-root and configuration contract, mutation ordering, exclusions, platform commands, exit codes,
-and a minimal GitHub Actions job.
-
-`MDR004` is available as a standalone missing-target fallback, but it remains disabled in the normal
-rumdl workflow to avoid duplicate ownership and duplicate diagnostics.
+Commit the tool versions and settings with the workflow. Run the two checks as
+separate steps after formatting, tests and generation. Copy the example for
+[GitHub Actions](docs/ci-integration.md#github-actions),
+[GitLab CI](docs/ci-integration.md#gitlab-ci) or
+[Azure Pipelines](docs/ci-integration.md#azure-pipelines).
 
 ## Commands
 
@@ -263,13 +262,6 @@ If a check stays quiet, try [`mdrepo rules --effective`](docs/rules.md#why-did-a
 | [`MDR202`](docs/rules.md#mdr202) | Structured exception is unused                               |                 No |
 
 Rule IDs use the `MDR` namespace so they remain distinct from rumdl's `MD` rules.
-
-## Integration
-
-See the [adoption guide](docs/adopting.md) for adding rumdl and mdrepo to an existing repository.
-The [CI integration guide](docs/ci-integration.md) covers repository-root requirements,
-configuration discovery, exclusions, mutation ordering, provider examples, exit codes, and
-pre-commit setup.
 
 ## Deliberate boundaries
 
