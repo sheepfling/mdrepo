@@ -5,6 +5,8 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Preserve link positions in multiline paragraphs with CRLF line endings. Repeated
+  links to the same target now get separate diagnostics and edits on Windows.
 - Detect the [workspace ignore policy](docs/configuration.md#workspace-ignore-policy)
   for Git, Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
   `mdrepo doctor` shows the active backend and fallback reason. Parent scans now skip

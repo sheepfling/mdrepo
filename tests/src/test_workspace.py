@@ -84,7 +84,7 @@ def test_nested_workspace_bounds_configuration_selection_and_durability(
     repository.write_text("docs/.svn", "ordinary file\n")
     child = repository.path("child")
     repository.markdown("child/.hg/internal.md", "# Private\n")
-    repository.markdown("child/README.md", "[Scratch](docs/tmp.md)\n[Again](docs/tmp.md)\n")
+    repository.write_bytes("child/README.md", b"[Scratch](docs/tmp.md)\r\n[Again](docs/tmp.md)\r\n")
     repository.markdown("child/docs/tmp.md", "# Scratch\n")
     repository.write_text("child/.hgignore", "syntax: glob\ntmp.md\n")
     include_all = ["--set", "respect-gitignore=false"]
@@ -125,7 +125,7 @@ def test_nested_workspace_bounds_configuration_selection_and_durability(
     assert "Mercurial-ignored" in capsys.readouterr().err
     assert main(["check", ".", *include_all, "--format", "json"]) == 1
     findings = json.loads(capsys.readouterr().out)
-    assert len(findings) == 2
+    assert [item["line"] for item in findings] == [1, 2]
     assert all("Mercurial ignore policy" in item["message"] for item in findings)
 
 

@@ -136,8 +136,15 @@ class MarkdownParser:
     ) -> list[LinkOccurrence]:
         line_map = token.map or [0, 1]
         region = source_map.line_range(line_map[0], line_map[1])
-        scanned = _scan_inline_destinations(token.content, self._parser)
-        content_start = source_map.text.find(token.content, region.start, region.end)
+        content = token.content
+        if "\n" in content:
+            # MarkdownIt normalizes CRLF. Scan the original spelling only when line
+            # endings account for the difference, so edits keep exact source offsets.
+            original = source_map.text[region.start : region.end].strip()
+            if original.replace("\r\n", "\n") == content:
+                content = original
+        scanned = _scan_inline_destinations(content, self._parser)
+        content_start = source_map.text.find(content, region.start, region.end)
         occurrences: list[LinkOccurrence] = []
 
         for child in token.children or []:
