@@ -9,6 +9,9 @@ import pytest
 from tests.constants import TOOL_TABLE
 from tests.support import RepositoryBuilder
 
+# Only an explicit native test run should require external VCS clients or start p4d.
+collect_ignore = ["native"]
+
 
 @pytest.fixture
 def tmp_path() -> Iterator[Path]:

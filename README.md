@@ -305,6 +305,10 @@ Hosted CI runs the supported operating-system and Python-version matrix defined 
 tests, isolated package validation, type checking, documentation checks, pre-commit validation,
 and an `mdrepo` self-check.
 
+For changes to workspace detection or ignore handling, also run
+`python -m scripts.ci --native`. This separate [integration suite](CONTRIBUTING.md#native-workspace-checks)
+uses real version control clients in disposable checkouts. It runs on Ubuntu for every PR.
+
 ## Documentation
 
 - [Quick start and two-file example](docs/quickstart.md)

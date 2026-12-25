@@ -77,12 +77,22 @@ def main(argv: Sequence[str] = ()) -> int:
             "and mdrepo may update files."
         ),
     )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--fix",
         action="store_true",
         help="allow formatting and lint tools to rewrite files",
     )
+    modes.add_argument(
+        "--native",
+        action="store_true",
+        help="run only the real workspace tests, requiring all VCS clients and a local p4d",
+    )
     args = parser.parse_args(argv)
+    if args.native:
+        return run_command(
+            (sys.executable, "-m", "pytest", "-v", "--tb=short", "tests/native/test_workspaces.py")
+        )
     for command in ci_commands(fix=args.fix):
         print(f"$ {' '.join(command)}")
         return_code = run_command(command)

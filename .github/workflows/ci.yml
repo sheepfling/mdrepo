@@ -23,3 +23,50 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
       - run: python -m scripts.ci
+
+  native:
+    name: Native workspace integration
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install mdrepo and workspace tools
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y -qq git mercurial subversion fossil darcs libatomic1
+          python -m pip install . 'pytest>=8.3' breezy==3.3.24
+      - name: Get the pinned ignore-walk client installer
+        uses: actions/checkout@v4
+        with:
+          repository: sheepfling/ignore-walk
+          ref: d8a56923df46fbb66459da3f9debae2d69c22a92  # v0.0.3
+          path: .tmp/client-setup
+          sparse-checkout: scripts/fetch_linux_clients.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install checksum-verified Perforce, Sapling and Jujutsu tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer=.tmp/client-setup/scripts/fetch_linux_clients.sh
+          clients=$(mktemp -d "$RUNNER_TEMP/clients.XXXXXXXX")
+          RUNNER_TEMP="$clients" bash "$installer" p4
+          RUNNER_TEMP="$clients" bash "$installer" compat
+          curl --retry 3 --fail --location --silent --show-error \
+            https://ftp.perforce.com/perforce/r26.1/bin.linux26x86_64/p4d -o "$clients/p4d"
+          echo "0349b167b5fb78565d2d37431cd3690bd27973ceac5a2c870cc8b5ff729d0769  $clients/p4d" | sha256sum --check
+          chmod 755 "$clients/p4d"
+          mkdir "$clients/sapling" "$clients/jj"
+          tar -xJf "$clients/compat-clients/sapling-linux-x64.tar.xz" -C "$clients/sapling"
+          tar -xzf "$clients/compat-clients/jj-linux-x64.tar.gz" -C "$clients/jj"
+          printf '%s\n' "$clients" "$clients/sapling" "$clients/jj" >> "$GITHUB_PATH"
+      - run: python -m scripts.ci --native
