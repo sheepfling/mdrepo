@@ -118,7 +118,7 @@ recorded through `[[tool.mdrepo.exceptions]]` with an ID and reason. See
 
 ## Programmatic Git-ignore checks
 
-The Git-ignore evaluator uses `gitignore-walk` and is available from `mdrepo.gitignore`:
+The Git-ignore evaluator uses `ignore-walk` and is available from `mdrepo.gitignore`:
 
 ```python
 from mdrepo.gitignore import GitIgnorePolicy, GitIgnoreWalker, is_gitignored

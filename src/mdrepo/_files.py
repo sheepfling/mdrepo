@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
 from mdrepo._config import ApplicationConfig
 from mdrepo.gitignore import GitIgnoreError, GitIgnorePolicy, GitIgnoreWalker

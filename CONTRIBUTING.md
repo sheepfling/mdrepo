@@ -7,7 +7,7 @@ see [Development](README.md#development).
 
 **Keep Python 3.10 as the minimum.** The [compatibility exception](docs/design.md#python-compatibility)
 covers version-specific syntax and tooling. Use [`_compat`](src/mdrepo/_compat.py) for
-TOML, string enums and typing backports. Keep the tested [`gitignore-walk` version pinned](docs/gitignore.md)
+TOML, string enums and typing backports. Keep the tested [`ignore-walk` version pinned](docs/gitignore.md)
 between deliberate upgrades.
 
 ## Review the consumer contract
@@ -15,7 +15,7 @@ between deliberate upgrades.
 - Trace each [public type](docs/sdc/README.md#s7-python-api-and-visibility) to its
   [authoritative definition](docs/python-engineering-policy.md#public-api-integrity-and-type-ownership).
   Check the consumer import, the resolved annotation and the runtime result. For example,
-  `mdrepo.gitignore.GitIgnoreWalkEntry` and `gitignore_walk.GitIgnoreWalkEntry` must be
+  `mdrepo.gitignore.GitIgnoreWalkEntry` and `ignore_walk.IgnoreWalkEntry` must be
   the same class. Test re-exports with `is` and exercise them in the installed wheel.
 - For each adapter, identify the supported behavior it preserves. The
   [Git-ignore adapters](docs/design.md#public-import-boundary) preserve mdrepo defaults,

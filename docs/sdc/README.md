@@ -137,7 +137,7 @@ while supporting existing installations. Use Google-style public docstrings.
 The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
 `mdrepo.gitignore`. It exports `GitIgnorePolicy`, `GitIgnoreWalker` and `is_gitignored`,
 and re-exports the exact `GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry`
-classes from `gitignore_walk`. The [query and traversal contract](../gitignore.md)
+types from `ignore_walk` and `ignore_walk.git`. The [query and traversal contract](../gitignore.md)
 preserves named fields, entry unpacking and top-down directory pruning.
 
 Public modules declare supported names and intentional re-exports in a static,

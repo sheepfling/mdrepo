@@ -206,12 +206,12 @@ The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers ver
 and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
 
 Inside mdrepo, use `from mdrepo._config import ApplicationConfig` and annotate parameters
-with `ApplicationConfig` directly. In the Git-ignore adapter, `gitignore_walk.GitIgnorePolicy`
+with `ApplicationConfig` directly. In the Git-ignore adapter, `ignore_walk.git.GitPortablePolicy`
 identifies the dependency's implementation alongside mdrepo's own `GitIgnorePolicy`.
 Both choices follow the [import policy](python-engineering-policy.md#import-style-and-symbol-references).
 Only names listed in a public module's `__all__` are supported there.
 
-`gitignore_walk` owns the decision, error and walk entry classes. Re-exporting them
+`ignore_walk` owns the decision, error and walk entry classes. Re-exporting them
 preserves type identity, exception handling and the live directory list used for pruning.
 mdrepo owns the empty baseline exclusions, tuple batch results, `ignored` selector and
 rejection of `follow_links=True`. Those established contracts require the policy and

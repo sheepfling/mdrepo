@@ -5,13 +5,17 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Switched to `ignore-walk==0.0.3` for portable Git matching. The existing
+  `mdrepo.gitignore` imports and empty baseline exclusions are unchanged.
+  Direct construction of `GitIgnoreDecision` now requires `scheme` and
+  `discovery_complete`. Use `policy.explain(path)` to obtain a decision.
 - Added a two-file quick start to the package description and examples to CLI help.
   Running `mdrepo` without a command shows help on stderr and still exits with `2`.
 - Fixed `mdrepo graph --format json` and `graph --explain FILE --format json`
   returning text. An explicit `--graph-format` still takes precedence.
 - Marked the package as typed and declared the Git-ignore adapters' public attribute
   types. Baseline exclusions now accept any iterable of patterns.
-- Exposed `gitignore_walk.GitIgnoreWalkEntry` through `mdrepo.gitignore`. The
+- Exposed `ignore_walk.IgnoreWalkEntry` through `mdrepo.gitignore`. The
   `GitIgnoreWalker.walk()` annotation now names the existing entry type. Tuple
   unpacking still works. Subclass overrides typed to yield plain tuples should
   yield and declare `GitIgnoreWalkEntry` for static compatibility.

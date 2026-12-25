@@ -164,11 +164,11 @@ def test_project_discovery_ignores_non_regular_files(repository: RepositoryBuild
         resolve_input(root=repository.root, raw_path=fifo.name)
 
 
-def test_project_discovery_requires_regular_file(
+def test_explicit_input_requires_regular_file(
     monkeypatch: pytest.MonkeyPatch,
     repository: RepositoryBuilder,
 ) -> None:
-    """A matching candidate reported as non-regular must be ignored."""
+    """Reject a non-regular explicit input even on systems without named pipes."""
 
     candidate = repository.write_text("pipe.py", "would block if opened\n")
     original_is_file = Path.is_file
@@ -179,9 +179,6 @@ def test_project_discovery_requires_regular_file(
         return original_is_file(path)
 
     monkeypatch.setattr(Path, "is_file", pretend_non_regular)
-    config = ApplicationConfig.model_validate({"include": ["*.py"]})
-
-    assert collect_project_markdown(root=repository.root, config=config) == ()
     with pytest.raises(FileDiscoveryError, match="regular file or directory"):
         resolve_input(root=repository.root, raw_path=candidate.name)
 

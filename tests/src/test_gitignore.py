@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
-from gitignore_walk import matches_gitignore, parse_gitignore
+from ignore_walk.git import matches_gitignore, parse_gitignore
 
 from mdrepo._cli import main
 from mdrepo._config import ApplicationConfig
@@ -286,13 +286,16 @@ def test_gitignore_engine_explains_matching_source_and_line(
 
     decision = engine.explain(target)
 
-    assert decision == GitIgnoreDecision(
-        path=target.resolve(),
-        ignored=True,
-        source=f"repository .gitignore {repository.root / '.gitignore'}",
-        pattern="ignored/",
-        line=3,
+    assert isinstance(decision, GitIgnoreDecision)
+    assert decision.path == target.resolve()
+    assert decision.scheme == "git"
+    assert decision.discovery_complete
+    assert decision.ignored
+    assert decision.source is not None and decision.source.endswith(
+        str(repository.root / ".gitignore")
     )
+    assert decision.pattern == "ignored/"
+    assert decision.line == 3
 
 
 def test_gitignore_engine_explains_initial_exclusions_and_unmatched_paths(
@@ -302,14 +305,16 @@ def test_gitignore_engine_explains_initial_exclusions_and_unmatched_paths(
     generated = repository.write_text("generated/guide.md", "generated\n")
     engine = GitIgnorePolicy(repository.root, initial_excludes=("generated/**",))
 
-    assert engine.explain(generated) == GitIgnoreDecision(
-        path=generated.resolve(),
-        ignored=True,
-        source="initial Git-ignore exclusions",
-        pattern="generated/**",
-        line=1,
-    )
-    assert engine.explain(kept) == GitIgnoreDecision(path=kept.resolve(), ignored=False)
+    excluded = engine.explain(generated)
+    assert excluded.path == generated.resolve()
+    assert excluded.ignored
+    assert excluded.source == "initial Git-ignore exclusions"
+    assert excluded.pattern == "generated/**"
+    assert excluded.line == 1
+    included = engine.explain(kept)
+    assert included.path == kept.resolve()
+    assert not included.ignored
+    assert included.source is included.pattern is included.line is None
 
 
 def test_gitignore_engine_explains_parent_ignore_when_descendant_is_not_reincluded(
@@ -645,3 +650,10 @@ def test_bottom_up_walk_prunes_ignored_subtrees(repository: RepositoryBuilder) -
     assert all(not row.directory.is_relative_to(repository.root / "ignored") for row in entries)
     assert kept in tuple(walker.iter_files(topdown=False, ignored=False))
     assert not tuple(walker.iter_files("ignored", ignored=False))
+
+
+def test_walker_rejects_a_policy_for_another_root(tmp_path: Path) -> None:
+    child = tmp_path / "child"
+    child.mkdir()
+    with pytest.raises(ValueError):
+        GitIgnoreWalker(child, policy=GitIgnorePolicy(tmp_path))

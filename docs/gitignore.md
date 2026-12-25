@@ -1,11 +1,11 @@
 # Git-ignore integration
 
 `mdrepo` delegates Git-ignore parsing, matching, and safe traversal to
-[`gitignore-walk`](https://pypi.org/project/gitignore-walk/). Its portable evaluator checks whether
+[`ignore-walk`](https://github.com/sheepfling/ignore-walk). Its portable evaluator checks whether
 a local target is excluded by the applicable ignore policy without invoking the `git` executable.
 It also works in minimal CI images and embedded Python workflows.
 
-The dependency is pinned to `gitignore-walk==0.0.1`, the version validated by this integration.
+The dependency is pinned to `ignore-walk==0.0.3`, the version validated by this integration.
 Upgrades require an explicit dependency change and rerunning the adapter and consumer tests;
 installing mdrepo will not silently select a newer walker release.
 
@@ -32,7 +32,8 @@ except GitIgnoreError as error:
 The package ships inline types. Both `GitIgnorePolicy.root` and `GitIgnoreWalker.root`
 are `pathlib.Path` objects. `GitIgnoreWalker.policy` is a `GitIgnorePolicy`.
 `GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry` are the same classes
-exported by `gitignore_walk`. Type annotations and exception handlers work through
+exported as `ignore_walk.IgnoreDecision`, `ignore_walk.git.GitIgnoreError` and
+`ignore_walk.IgnoreWalkEntry`. Type annotations and exception handlers work through
 either public path.
 
 `GitIgnoreError` is a `RuntimeError`. Its `operation`, `path` and `source` attributes

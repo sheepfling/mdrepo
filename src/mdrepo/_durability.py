@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
 from mdrepo._compat import Self
 from mdrepo.gitignore import GitIgnorePolicy
