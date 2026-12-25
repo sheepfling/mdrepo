@@ -1,9 +1,16 @@
 # Git-ignore integration
 
 `mdrepo` delegates Git-ignore parsing, matching, and safe traversal to
-[`ignore-walk`](https://github.com/sheepfling/ignore-walk). Its portable evaluator checks whether
-a local target is excluded by the applicable ignore policy without invoking the `git` executable.
-It also works in minimal CI images and embedded Python workflows.
+[`ignore-walk`](https://github.com/sheepfling/ignore-walk).
+
+Discovery, the orphan graph and `MDR006` use portable rules. When a Git checkout has an
+index and Git is available, mdrepo also takes a snapshot with `git ls-files` for each
+operation. Files in the index, including staged additions, stay eligible even inside an
+ignored directory. Untracked siblings still follow the rules. Explicit mdrepo exclusions
+and default exclusions such as `build/` still apply.
+
+Without Git or an index, only the rules apply. The standalone `mdrepo.gitignore` Python
+API always evaluates rules without launching Git.
 
 The dependency is pinned to `ignore-walk==0.0.3`, the version validated by this integration.
 Upgrades require an explicit dependency change and rerunning the adapter and consumer tests;
@@ -121,7 +128,7 @@ The portable library also reads the conventional global ignore file
 (`$XDG_CONFIG_HOME/git/ignore`, or `~/.config/git/ignore`) and the discovered repository's
 `info/exclude`. Repository `.gitignore` rules take precedence over these lower-priority sources.
 When the supplied root is a subdirectory of a repository, applicable ancestor `.gitignore` files
-are included. Git configuration overrides, conditional includes, and index state are not read.
+are included. The portable evaluator skips Git configuration overrides and conditional includes.
 Consequently, global and checkout-local exclusions can affect discovery and durability checks;
 results do not guarantee that a file is absent from a clean checkout.
 

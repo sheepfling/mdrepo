@@ -6,10 +6,35 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk.discovery import discover_workspaces
+from ignore_walk.git import (
+    GitIgnoreSpec,
+    GitNativePolicy,
+    GitPortablePolicy,
+    GitPreferNativePolicyConfig,
+    matches_gitignore,
+    parse_gitignore,
+)
 
 from mdrepo._compat import Self
-from mdrepo.gitignore import GitIgnorePolicy
+
+
+def project_policy(root: Path) -> GitPortablePolicy:
+    """Keep local rule parsing and consult the nearest Git index when available."""
+    marker = next(
+        (workspace.marker for workspace in discover_workspaces(root) if workspace.scheme == "git"),
+        None,
+    )
+    if marker is None or (marker.is_dir() and not (marker / "index").exists()):
+        return GitPortablePolicy(root, initial_excludes=())
+    policy = (
+        GitPreferNativePolicyConfig(allow_subdirectory=True, initial_excludes=())
+        .select(root)
+        .policy
+    )
+    if isinstance(policy, GitNativePolicy):
+        return GitPortablePolicy(root, initial_excludes=(), index=policy.read_index())
+    return policy
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -32,7 +57,7 @@ class TargetDurabilityPolicy:
 
     root: Path
     mdrepo_exclude: GitIgnoreSpec
-    gitignore: GitIgnorePolicy
+    gitignore: GitPortablePolicy
 
     @classmethod
     def from_repository(
@@ -46,7 +71,7 @@ class TargetDurabilityPolicy:
         return cls(
             root=root,
             mdrepo_exclude=parse_gitignore(exclude_patterns, source="mdrepo exclude policy"),
-            gitignore=GitIgnorePolicy(root),
+            gitignore=project_policy(root),
         )
 
     def classify(self, target: Path) -> _TargetDurability:
@@ -54,7 +79,7 @@ class TargetDurabilityPolicy:
 
         relative = target.relative_to(self.root).as_posix()
         return _TargetDurability(
-            gitignored=self.gitignore.is_ignored(target),
+            gitignored=self.gitignore.explain(target).ignored_for_walk,
             mdrepo_excluded=matches_gitignore(
                 self.mdrepo_exclude,
                 relative,

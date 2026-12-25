@@ -5,6 +5,8 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Keep indexed files eligible for discovery, orphan checks and link durability checks
+  when Git is available, including files inside ignored directories.
 - Switched to `ignore-walk==0.0.3` for portable Git matching. The existing
   `mdrepo.gitignore` imports and empty baseline exclusions are unchanged.
   Direct construction of `GitIgnoreDecision` now requires `scheme` and

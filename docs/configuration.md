@@ -178,6 +178,8 @@ Setting `exclude = []` clears earlier project patterns and keeps the defaults.
 mdrepo preserves pattern order and repetitions because later negations can change a match.
 You can leave Git exclusions in `.gitignore`. By default, mdrepo skips ignored Markdown
 during discovery and reports `MDR006` when a durable document links to an ignored target.
+When Git and its index are available, tracked files remain eligible even under an ignored
+directory. The mdrepo exclusion list still applies. See [Git-ignore integration](gitignore.md).
 
 Set `respect-gitignore = false` only when generated or scratch Markdown must be inspected as part
 of the source set. Those files still remain outside the orphan graph, while links from durable

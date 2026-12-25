@@ -178,8 +178,9 @@ This repository is also a complete integration example: see its [`pyproject.toml
 for independent rumdl and mdrepo configuration, and the [CI integration guide](docs/ci-integration.md)
 for dependency, hook, and CI setup patterns.
 
-Discovery skips Markdown matched by the [portable Git-ignore policy](docs/gitignore.md)
-and common transient locations such as virtual environments, tool caches, `build/` and `dist/`. Use
+Discovery applies the [Git-ignore policy](docs/gitignore.md), keeping tracked files when
+the Git index is available. Virtual environments, tool caches, `build/` and `dist/` remain excluded.
+Use
 top-level `exclude` patterns for project-specific generated or legacy trees. Set
 `respect-gitignore = false` only when ignored Markdown should be inspected explicitly; those files
 remain outside the orphan graph, and links to them can still receive `MDR006`.

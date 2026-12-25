@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk import IgnoreWalker
+from ignore_walk.git import GitIgnoreSpec, GitPortablePolicy, matches_gitignore, parse_gitignore
 
 from mdrepo._config import ApplicationConfig
-from mdrepo.gitignore import GitIgnoreError, GitIgnorePolicy, GitIgnoreWalker
+from mdrepo._durability import project_policy
+from mdrepo.gitignore import GitIgnoreError
 
 
 class FileDiscoveryError(RuntimeError):
@@ -33,8 +35,8 @@ def exclusion_reason(*, path: Path, root: Path, config: ApplicationConfig) -> st
     )
     if pattern_reason and not config.respect_gitignore:
         return pattern_reason
-    decision = GitIgnorePolicy(root).explain(path)
-    if decision.ignored:
+    decision = project_policy(root).explain(path)
+    if decision.ignored_for_walk:
         reason = "Git-ignored"
         if decision.source and decision.line:
             reason += f" by {decision.source}:{decision.line}"
@@ -49,11 +51,15 @@ def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[
 
     include_spec = parse_gitignore(config.include, source="mdrepo include policy")
     exclude_spec = parse_gitignore(config.exclude, source="mdrepo exclude policy")
-    gitignore = GitIgnoreWalker(root)
     collected: list[Path] = []
     try:
-        ignored = False if config.respect_gitignore else None
-        for path in gitignore.iter_files(ignored=ignored):
+        if config.respect_gitignore:
+            paths = IgnoreWalker(project_policy(root)).iter_files()
+        else:
+            paths = IgnoreWalker(GitPortablePolicy(root, initial_excludes=())).iter_files(
+                selection="all"
+            )
+        for path in paths:
             relative = path.relative_to(root).as_posix()
             if _pattern_reason(relative, include=include_spec, exclude=exclude_spec) is None:
                 collected.append(path.resolve())

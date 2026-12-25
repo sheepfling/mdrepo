@@ -1,6 +1,8 @@
 """Git-ignore hierarchy and durable-target policy coverage."""
 
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,7 @@ from mdrepo._config import ApplicationConfig
 from mdrepo._durability import TargetDurabilityPolicy
 from mdrepo._exceptions import apply_exceptions
 from mdrepo._files import collect_project_markdown
+from mdrepo._graph import eligible_paths
 from mdrepo._models import Diagnostic, RuleId, Severity
 from mdrepo.gitignore import (
     GitIgnoreDecision,
@@ -657,3 +660,40 @@ def test_walker_rejects_a_policy_for_another_root(tmp_path: Path) -> None:
     child.mkdir()
     with pytest.raises(ValueError):
         GitIgnoreWalker(child, policy=GitIgnorePolicy(tmp_path))
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git needed to populate the index")
+def test_tracked_ignored_file_remains_discoverable_and_durable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    subprocess.run(["git", "init", "-q", "-b", "master"], check=True)
+    (tmp_path / "manuals").mkdir()
+    guide = tmp_path / "manuals" / "guide.md"
+    guide.write_text("# Guide\n", encoding="utf-8")
+    subprocess.run(["git", "add", "manuals/guide.md"], check=True)
+    scratch = tmp_path / "manuals" / "scratch.md"
+    scratch.write_text("# Scratch\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("manuals/\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("[Guide](manuals/guide.md)\n", encoding="utf-8")
+    assert is_gitignored(tmp_path, guide)
+    files = collect_project_markdown(root=tmp_path, config=ApplicationConfig())
+    assert guide in files and scratch not in files
+    assert eligible_paths(root=tmp_path, paths=[guide, scratch]) == {guide}
+    assert main(["check", "."]) == 0
+    capsys.readouterr()
+    excluded = TargetDurabilityPolicy.from_repository(
+        root=tmp_path, exclude_patterns=["manuals/**"]
+    )
+    assert excluded.classify(guide).mdrepo_excluded
+    config = ApplicationConfig.model_validate({"exclude": ["manuals/**"]})
+    assert guide not in collect_project_markdown(root=tmp_path, config=config)
+    subprocess.run(["git", "rm", "--cached", "--quiet", "manuals/guide.md"], check=True)
+    assert main(["check", "."]) == 1
+    assert "MDR006" in capsys.readouterr().out
+
+    subprocess.run(["git", "add", "-f", "manuals/guide.md"], check=True)
+    monkeypatch.setenv("PATH", "")
+    assert guide not in collect_project_markdown(root=tmp_path, config=ApplicationConfig())

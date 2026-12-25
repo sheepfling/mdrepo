@@ -50,7 +50,7 @@ document and check the resolved path against the repository boundary.
   Policy may allow repository-root paths. **MDR003** flags escapes unless explicitly allowed.
 - **MDR004** reports missing local targets only when enabled. It defaults off.
 - **MDR006** flags existing targets excluded by mdrepo or the
-  [portable Git-ignore policy](../gitignore.md), even when inspecting ignored sources.
+  [Git-ignore policy](../gitignore.md), even when inspecting ignored sources.
 - **MDR007** flags trailing separators on existing in-repository relative directories.
   Leave files, missing paths, absolute paths and escapes out of this rule.
 
