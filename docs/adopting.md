@@ -21,11 +21,11 @@ cd my-project
 ```
 
 Run `git rev-parse --show-toplevel` to confirm the root and `git ls-files '*.md'` to
-see tracked pages. Decide which generated, archived or vendored trees belong in scope.
+see tracked pages. Decide which generated, archived, or vendored trees belong in scope.
 Identify the pages readers start from, such as `README.md` or `docs/index.md`.
 
 Check existing dependency files, lockfiles, `pyproject.toml`, rumdl and mdrepo settings,
-pre-commit hooks and CI jobs. Keep existing settings and add only what is missing.
+pre-commit hooks, and CI jobs. Keep existing settings and add only what is missing.
 Check which Python versions are available locally and on the runner.
 
 ## 2. Install both tools
@@ -36,22 +36,15 @@ development dependency group, create
 **`requirements-markdown.txt`** at the root with these two lines.
 
 ```text
-mdrepo==0.0.1
+mdrepo==0.0.2
 rumdl==0.2.79
 ```
 
-This example uses Python 3.11 because the pinned mdrepo release requires 3.11 or
-newer. For Python 3.10, choose a build that declares 3.10 support and make it
-available to both environments. Keep one set of pins in version control.
-
-**Using automatic workspace detection?** The example mdrepo pin predates this feature.
-Use the same newer build locally and in CI. Run `python -m mdrepo doctor` in both
-checkouts and compare the `Ignore policy` lines. For tracked-file information,
-install the [client for your workspace](configuration.md#workspace-ignore-policy).
-You can also [choose portable rules or require tracking](workspaces.md#save-a-policy-for-the-team).
+mdrepo supports Python 3.10 and newer. These examples use Python 3.11 locally
+and in CI. Keep one set of pins in version control.
 
 **Already using a dependency manager?** Add both tools to the existing development
-group, update the lockfile and use the project's usual sync command locally and in
+group, update the lockfile, and use the project's usual sync command locally and in
 CI. For a Python package with a `dev` extra that can be `python -m pip install -e ".[dev]"`.
 Skip the separate requirements file and replace the install step in the CI examples.
 
@@ -83,6 +76,11 @@ python -m mdrepo --version
 In a new terminal, repeat just the activation step. Reinstall when the pins change.
 Add `.venv-markdown/` and `.rumdl_cache/` to `.gitignore` if needed.
 
+Run `python -m mdrepo doctor` locally and in CI to compare the workspace and
+document counts. For tracked-file information, install the
+[client for your workspace](configuration.md#workspace-ignore-policy).
+You can also [choose portable rules or require tracking](workspaces.md#save-a-policy-for-the-team).
+
 ## 3. Configure the repository once
 
 Run `python -m mdrepo config` and check `root` and `sources`. If mdrepo already has
@@ -109,10 +107,9 @@ Review the file patterns and choose real entry pages. If you have a second
 independent entry page, add it to `roots`. To defer reachability checks, omit
 the entire `[orphans]` table. Use `exclude` above `[links]` to narrow discovery.
 
-On builds that list `init` in `python -m mdrepo --help`, you can generate the
-sidecar with `python -m mdrepo init --orphan-root README.md` **instead of** creating
-it by hand. Use this only when no configuration exists. Review the generated
-scope and roots. The pinned release above uses the manual setup.
+If no configuration exists, you can generate `mdrepo.toml` with
+`python -m mdrepo init --orphan-root README.md` instead of writing it by hand.
+Review the generated scope and roots before committing it.
 
 Keep ordinary missing files and heading fragments with rumdl (`MD057` and `MD051`).
 Leave mdrepo's `MDR004` off in this workflow. Each tool reads its own settings,
@@ -140,7 +137,7 @@ If rumdl is already configured, merge any desired rules into the existing settin
 
 ## 4. Run both checks
 
-From the checkout root, finish formatting, tests and documentation generation first.
+From the checkout root, finish formatting, tests, and documentation generation first.
 Run each command separately so you can see both results.
 
 ```bash
@@ -153,7 +150,8 @@ can be silent. Run `python -m mdrepo check . --summary` for counts.
 
 ### Verify the setup
 
-Try this in a scratch repository with the settings above. Create two files.
+In a scratch Git repository, [install both tools](#2-install-both-tools) and
+[use the example settings](#3-configure-the-repository-once). Create two files.
 
 **`README.md`**
 
@@ -169,11 +167,19 @@ Try this in a scratch repository with the settings above. Create two files.
 # Guide
 ```
 
-1. Run both checks. Both pass.
-2. Append a blank line and `[Missing](missing.md)` to the README. Only rumdl
-   reports the missing file (`MD057`). Remove the added lines.
-3. Add `unlinked.md` containing `# Unlinked`. Only mdrepo reports the unreachable
-   page (`MDR101`). Link it from the README and rerun both checks.
+Run `rumdl check .` and `python -m mdrepo check .`. Both should pass.
+Try each change separately and rerun both checks after each one.
+
+1. **Missing file.** Append a blank line and `[Missing](missing.md)` to the README.
+   Only rumdl reports the missing file (`MD057`). Remove the added lines.
+2. **Ignored report.** Create `coverage.html` in the root and add its name to
+   `.gitignore`. Append a blank line and `[Coverage](coverage.html)` to the README.
+   Locally, rumdl finds the file and only mdrepo flags the link ([MDR006](rules.md#mdr006)).
+   In a fresh clone without the report, rumdl catches the missing file (`MD057`).
+   Remove the added lines from the README.
+3. **Unreachable page.** Add `unlinked.md` containing `# Unlinked`. Only mdrepo
+   reports the unreachable page ([MDR101](rules.md#mdr101)). Link it from the
+   README and rerun both checks. Both should pass again.
 
 ### Repair locally
 
@@ -187,9 +193,9 @@ if a page is missing from the scan.
 ## 5. Share the workflow
 
 Add the [GitHub Actions](ci-integration.md#github-actions),
-[GitLab CI](ci-integration.md#gitlab-ci) or [Azure Pipelines](ci-integration.md#azure-pipelines)
+[GitLab CI](ci-integration.md#gitlab-ci), or [Azure Pipelines](ci-integration.md#azure-pipelines)
 steps to your repository. Review `git status --short`. Commit the dependency file
-or lockfile, both tools' settings, relevant ignore rules, CI changes and intended
+or lockfile, both tools' settings, relevant ignore rules, CI changes, and intended
 Markdown edits. Leave the virtual environment and caches out of Git.
 
 [Check the committed tree locally](ci-integration.md#reproduce-ci-locally), then push

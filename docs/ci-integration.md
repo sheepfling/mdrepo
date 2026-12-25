@@ -1,6 +1,6 @@
 # CI integration
 
-Use the same committed settings, tool versions and checkout root on a workstation
+Use the same committed settings, tool versions, and checkout root on a workstation
 and on a runner. Start with [one-time repository setup](adopting.md) if you
 haven't configured the tools yet.
 
@@ -16,12 +16,12 @@ The jobs below use Python 3.11 and the
 They work in a repository with no Python package. If you already manage tools in a
 locked development group, use its install command everywhere instead.
 
-1. Check out the revision under test, including the Markdown, linked assets and
+1. Check out the revision under test, including the Markdown, linked assets, and
    configuration. Start in **your repository root**. If the job checks out several
    repositories, set the working directory to the one being checked.
 2. Install the committed dependencies on the runner. A local virtual environment,
-   a wheel on a developer's machine and uncommitted files won't travel with Git.
-3. Finish your normal formatting, tests and generation. If another job creates
+   a wheel on a developer's machine, and uncommitted files won't travel with Git.
+3. Finish your normal formatting, tests, and generation. If another job creates
    required files, restore its artifacts at the expected paths before checking.
 4. Run the two [read-only checks](#invocation-contract) as separate steps. Keep
    initialization and repairs local. The runner should fail on either tool's errors.
@@ -39,7 +39,7 @@ git rev-parse HEAD
 python3.11 -m venv .venv-markdown
 . .venv-markdown/bin/activate
 python -m pip install -r requirements-markdown.txt
-# Run the project's normal formatting, tests and generation here.
+# Run the project's normal formatting, tests, and generation here.
 rumdl check .
 python -m mdrepo check .
 ```
@@ -52,9 +52,8 @@ when applicable. A clean clone still uses your local OS and Git settings.
 
 ## Choose a workspace policy for CI
 
-The [example pin](adopting.md#2-install-both-tools) predates automatic workspace
-detection. On builds with this feature, run `python -m mdrepo doctor --format json`
-in both checkouts. Compare the [backend and fallback reason](workspaces.md#explain-a-fallback).
+Run `python -m mdrepo doctor --format json` in both checkouts. Compare the
+[backend and fallback reason](workspaces.md#explain-a-fallback).
 
 **Full checkout.** Keep the version control metadata and put the
 [matching client](configuration.md#workspace-ignore-policy) on the runner's `PATH`.
@@ -163,7 +162,7 @@ steps:
 ## Different results in CI
 
 Run these commands in the failing job and in the local clone. Compare the
-revision, working directory, versions and loaded configuration.
+revision, working directory, versions, and loaded configuration.
 
 ```bash
 git rev-parse HEAD
@@ -176,12 +175,12 @@ python -m mdrepo config
 
 - **A target exists only locally.** Use `git ls-files -- path/to/file` to check
   the committed spelling. Check for an untracked file, a sparse checkout, a
-  missing submodule or a skipped generation step. A case-sensitive runner can
+  missing submodule, or a skipped generation step. A case-sensitive runner can
   expose a spelling mismatch hidden by a local filesystem.
 - **Different pages are checked.** Verify the job's working directory, both tools'
-  exclusions and any machine-specific ignores. On builds with
-  [workspace detection](configuration.md#workspace-ignore-policy), compare the root,
-  backend and fallback reason from `mdrepo doctor path/to/page.md` in both environments.
+  exclusions, and any machine-specific ignores. Run `mdrepo doctor path/to/page.md`
+  in both environments and compare the [workspace root](configuration.md#workspace-ignore-policy),
+  backend, and fallback reason.
   Check out each nested project and run its checks from its own root.
 - **A command is missing.** Check the install log and active environment. Use
   `rumdl` from that environment and the same `python` for pip and mdrepo.
@@ -217,7 +216,7 @@ in CI so a skipped local hook cannot bypass them.
 
 ## Invocation contract
 
-`rumdl check .` checks document formatting, ordinary missing files and heading
+`rumdl check .` checks document formatting, ordinary missing files, and heading
 fragments. `python -m mdrepo check .` checks repository policy independently.
 Neither invokes the other. Leave `links.check-missing-targets` off when using both.
 
@@ -225,7 +224,7 @@ Use each command's exit status. For mdrepo, the meanings are as follows.
 
 - `0` when no visible finding meets `fail-on` and a preview proposes no edits.
 - `1` when a visible finding meets `fail-on` or a preview proposes any edit.
-- `2` for configuration, invocation, discovery, parsing or safe-fix failures.
+- `2` for configuration, invocation, discovery, parsing, or safe-fix failures.
 
 For [local repairs](adopting.md#repair-locally), `mdrepo fix . --dry-run --format text`
 previews edits without writing. Diffs go to stdout. Counts and manual findings go
@@ -236,7 +235,7 @@ requesting JSON diagnostics.
 
 Run CI at the checkout root. Use `mdrepo config` to verify the root and
 [configuration load order](configuration.md#configuration-files-and-precedence).
-For `check`, `fix` and `doctor`, an existing first input can start discovery in a
+For `check`, `fix`, and `doctor`, an existing first input can start discovery in a
 nested project. Set `--root` to pin the project. An explicit `--config` adds an
 overlay without changing the root.
 

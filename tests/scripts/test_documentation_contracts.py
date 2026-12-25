@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from mdrepo._compat import tomllib
 from mdrepo._config import ApplicationConfig, load_configuration
-from mdrepo._rules import RULE_METADATA
+from mdrepo._rules import RULE_METADATA, disabled_reason
 from scripts._environment import ROOT
 from tests.support import RepositoryBuilder
 
@@ -95,7 +95,7 @@ def test_workspace_guide_distinguishes_tracking_from_rule_evaluation(
     run(required, status=2)
 
 
-def test_adoption_example_separates_missing_links_from_unreachable_pages(
+def test_adoption_example_separates_rumdl_and_mdrepo_findings(
     repository: RepositoryBuilder,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -120,6 +120,13 @@ def test_adoption_example_separates_missing_links_from_unreachable_pages(
     assert missing.returncode == 1 and "MD057" in missing.stdout
     assert repository.run(monkeypatch, "check", ".") == 0
 
+    repository.write_text(".gitignore", "coverage.html\n")
+    repository.write_text("coverage.html", "<h1>Coverage</h1>\n")
+    repository.markdown("README.md", readme + "\n[Coverage](coverage.html)\n")
+    assert check_documents().returncode == 0
+    assert repository.run(monkeypatch, "check", ".") == 1
+    assert "MDR006" in capsys.readouterr().out
+
     repository.markdown("README.md", readme)
     repository.markdown("unlinked.md", "# Unlinked\n")
     assert check_documents().returncode == 0
@@ -129,6 +136,31 @@ def test_adoption_example_separates_missing_links_from_unreachable_pages(
     repository.markdown("README.md", readme + "\n[Unlinked](unlinked.md)\n")
     assert check_documents().returncode == 0
     assert repository.run(monkeypatch, "check", ".") == 0
+
+
+def test_readme_previews_a_path_case_repair(
+    repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    example = readme.split("## Quick start\n", 1)[1].split("### Choose what to check", 1)[0]
+    diagnostic = example.split("```text\n", 1)[1].split("```", 1)[0]
+    edit = example.split("```diff\n", 1)[1].split("```", 1)[0]
+    original = edit.splitlines()[0].removeprefix("-")
+    assert f"`{original}`" in example
+    source = repository.write_bytes("README.md", f"{original}\n".encode())
+    before = source.read_bytes()
+    repository.markdown("docs/setup.md", "# Setup\n")
+    commands = re.findall(r"^mdrepo ((?:check|rules|fix) .+)$", example, re.MULTILINE)
+    check, lookup, preview = map(shlex.split, commands)
+    assert repository.run(monkeypatch, *check) == 1
+    assert diagnostic in capsys.readouterr().out
+    assert repository.run(monkeypatch, *lookup) == 0
+    assert "MDR005" in capsys.readouterr().out
+    assert repository.run(monkeypatch, *preview) == 1
+    assert edit in capsys.readouterr().out
+    assert source.read_bytes() == before
 
 
 def test_package_quickstart_repairs_the_documented_link(
@@ -231,8 +263,20 @@ def test_rule_reference_matches_catalog_and_readme() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     sections = re.split(r"^## (MDR\d{3})$", reference, flags=re.MULTILINE)
     assert sections[1::2] == [rule.rule_id for rule in RULE_METADATA]
-    for rule, section in zip(RULE_METADATA, sections[2::2], strict=True):
+    defaults = ApplicationConfig()
+    rows = [line for line in readme.splitlines() if line.startswith("| [`MDR")]
+    enabled = 0
+    for rule, section, row in zip(RULE_METADATA, sections[2::2], rows, strict=True):
         heading = section.strip().splitlines()[0]
         assert rule.default_severity.value.capitalize() in heading
         assert ("Manual repair" in heading) == (not rule.fixable)
-        assert f"[`{rule.rule_id}`](docs/rules.md#{rule.rule_id.lower()})" in readme
+        link, _, default, fix = (cell.strip() for cell in row.strip("|").split("|"))
+        assert link == f"[`{rule.rule_id}`](docs/rules.md#{rule.rule_id.lower()})"
+        active = disabled_reason(config=defaults, rule_id=rule.rule_id) is None
+        assert default == (rule.default_severity.value.capitalize() if active else "Off")
+        assert (fix != "No") == rule.fixable
+        enabled += active
+
+    assert f"[{len(RULE_METADATA)} built-in rules]" in readme
+    assert f"{enabled} run by default" in readme
+    assert f"{sum(rule.fixable for rule in RULE_METADATA)} offer safe repairs" in readme
