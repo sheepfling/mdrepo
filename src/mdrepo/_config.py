@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
 from itertools import chain
 from pathlib import Path
 from typing import Annotated, Final, cast
 
+from ignore_walk.selection import AutoPolicyConfig, PolicyConfig
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -22,6 +24,7 @@ from pydantic import (
 from mdrepo._compat import Self, tomllib
 from mdrepo._models import OutputFormat, RuleId, Severity
 from mdrepo._overrides import merge_into, parse_override, set_dotted_value
+from mdrepo._workspace import ProjectIgnore, workspace_root
 
 # Load every applicable file at the chosen root in this order. See docs/configuration.md.
 _CONFIG_FILENAMES: Final[tuple[str, ...]] = ("pyproject.toml", "mdrepo.toml", ".mdrepo.toml")
@@ -166,6 +169,7 @@ class ApplicationConfig(_ConfigModel):
 
     include: tuple[str, ...] = ("*.md", "**/*.md")
     respect_gitignore: bool = True
+    ignore: PolicyConfig = Field(default_factory=AutoPolicyConfig)
     exclude: tuple[str, ...] = ()
     encoding: str = "utf-8"
     output: OutputFormat = OutputFormat.TEXT
@@ -195,13 +199,21 @@ class ApplicationConfig(_ConfigModel):
         return self
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class LoadedConfig:
     """Validated configuration plus discovery provenance."""
 
     root: Path
     model: ApplicationConfig
     sources: tuple[Path, ...]
+    allow_vcs_network: bool = False
+
+    @cached_property
+    def ignore(self) -> ProjectIgnore:
+        """Bind once per command. Config, init and rule lookup never need a VCS client."""
+        return ProjectIgnore.select(
+            self.root, self.model.ignore, allow_network=self.allow_vcs_network
+        )
 
 
 def load_configuration(
@@ -210,6 +222,7 @@ def load_configuration(
     root_override: Path | None,
     config_paths: Iterable[Path],
     overrides: Iterable[str],
+    allow_vcs_network: bool = False,
 ) -> LoadedConfig:
     """Discover, merge, override, and validate repository configuration."""
 
@@ -245,12 +258,21 @@ def load_configuration(
     try:
         model = ApplicationConfig.model_validate(merged)
     except ValidationError as error:
-        raise ConfigurationError(f"invalid mdrepo configuration:\n{error}") from error
+        # Never echo a rejected environment or credentials table from a VCS configuration.
+        issues = error.errors(include_input=False, include_url=False)
+        if any(issue["loc"][:1] == ("ignore",) for issue in issues):
+            details = "\n".join(
+                f"{'.'.join(map(str, issue['loc']))}: {issue['msg']}" for issue in issues
+            )
+        else:
+            details = str(error)
+        raise ConfigurationError(f"invalid mdrepo configuration:\n{details}") from error
 
     return LoadedConfig(
         root=root,
         model=model,
         sources=tuple(loaded_sources),
+        allow_vcs_network=allow_vcs_network,
     )
 
 
@@ -270,18 +292,17 @@ def _resolve_root(
 
 
 def _discover_root(start: Path) -> Path | None:
-    git_fallback: Path | None = None
+    boundary = workspace_root(start)
     for directory in (start, *start.parents):
-        if git_fallback is None and (directory / ".git").exists():
-            git_fallback = directory
-
         if (directory / "mdrepo.toml").is_file() or (directory / ".mdrepo.toml").is_file():
             return directory
 
         pyproject = directory / "pyproject.toml"
         if pyproject.is_file() and _pyproject_has_section(pyproject):
             return directory
-    return git_fallback
+        if directory == boundary:
+            return directory
+    return None
 
 
 def _config_paths_at_root(root: Path) -> Iterator[Path]:

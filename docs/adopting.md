@@ -1,7 +1,10 @@
 # Adopting rumdl and mdrepo
 
 Run both tools in **the repository whose Markdown you want to check**. A docs-only
-repository works too. You need Git and Python, with no checkout of mdrepo itself.
+repository works too. The examples use Git and Python. For another version control
+system, use its checkout command and review [workspace detection](configuration.md#workspace-ignore-policy).
+The example pin below predates multi-workspace support. For that feature, install
+the same newer mdrepo build locally and in CI.
 
 - **Setting up a repository?** Start below and commit the setup once.
 - **Just cloned a configured repository?** [Install the tools](#2-install-both-tools)

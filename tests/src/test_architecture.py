@@ -92,6 +92,7 @@ def test_first_party_dependencies_are_acyclic_and_point_inward() -> None:
         "mdrepo._compat",
         "mdrepo._models",
         "mdrepo._overrides",
+        "mdrepo._workspace",
         "mdrepo._config",
     }
     presentation = {"mdrepo.__main__", "mdrepo._cli", "mdrepo._inspection", "mdrepo._reporting"}

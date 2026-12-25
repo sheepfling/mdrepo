@@ -44,20 +44,24 @@ disabled by default and should stay disabled when rumdl `MD057` runs.
 3. Parse each document with `markdown-it-py`.
 4. Record direct destinations, `autolinks`, reference uses, and reference definitions separately.
 5. Resolve selected documents' policy destinations against the repository filesystem.
-6. Classify existing local targets against the [Git-ignore policy](gitignore.md) and mdrepo
-   exclusions. Use index membership when available to keep tracked files eligible.
+6. Batch existing local targets by path for the selected workspace policy and mdrepo
+   exclusions. Retain each link occurrence for diagnostics.
 7. Build the graph of eligible documents when orphan analysis or graph output is requested.
 8. Run the fixed built-in rule registry.
 9. Apply structured exceptions and produce exception-health diagnostics.
 10. Render text, JSON, or GitHub Actions diagnostics.
 
-No network request or subprocess invocation of another checker occurs in this flow.
+mdrepo runs no other Markdown checker. Connected Perforce queries require explicit
+permission on the command line.
 
 ## Module dependencies
 
 - `_compat` isolates interpreter differences. `_models` owns shared domain records,
   `_overrides` handles TOML overrides and `_config` builds validated models. Keep these
   contracts and package metadata independent of the code that consumes them.
+- `_workspace` uses `ignore_walk` discovery and the public `PolicyConfig` schema.
+  The first scan binds one policy per command. Configuration inspection and rule
+  lookup do not start version control clients.
 - `_engine` coordinates discovery, parsing, resolution, graph analysis, rules and
   exceptions. The public `gitignore` adapter can be used independently of the engine.
 - `__main__` invokes `_cli`. The CLI coordinates the engine, fixes, `_inspection` and
@@ -74,8 +78,8 @@ Use eager module imports here. No current feature requires deferred loading.
 ## Environment and shared state
 
 The CLI resolves [project settings](configuration.md) from defaults, TOML and command-line
-options. It has no environment override layer. The Git-ignore backend owns discovery of
-user-level Git exclusions.
+options. It has no environment override layer. The selected backend discovers any user-level
+exclusions. Only the CLI can grant network permission to the walker.
 
 Development commands share [tool environment declarations](../scripts/_environment.py).
 This module uses only the standard library so the CI matrix can start before installation.

@@ -14,6 +14,7 @@ from mdrepo._durability import TargetDurabilityPolicy
 from mdrepo._graph import DocumentGraph
 from mdrepo._models import Diagnostic, Document, Fix, LinkKind, LinkOccurrence, RuleId, Severity
 from mdrepo._resolution import LocalTargetResolution
+from mdrepo._workspace import ProjectIgnore
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -102,11 +103,11 @@ RULE_METADATA: Final[tuple[_RuleMetadata, ...]] = (
     _RuleMetadata(
         rule_id=RuleId.NON_DURABLE_TARGET,
         name="non-durable-local-target",
-        description="Local targets must not be excluded by Git or mdrepo discovery policy.",
+        description="Local targets must not be excluded by workspace or mdrepo policy.",
         default_severity=Severity.ERROR,
         fixable=False,
         example="build/report.md exists locally but matches an exclusion.",
-        repair="Check Git and mdrepo exclusions. Link to a tracked source.",
+        repair="Check workspace and mdrepo exclusions. Link to a tracked source.",
         next_command="mdrepo check . --select MDR006",
         blocked_by=lambda config: (
             None if config.links.check_durable_targets else "links.check-durable-targets=false"
@@ -195,6 +196,7 @@ class RuleContext:
 
     root: Path
     config: ApplicationConfig
+    ignore: ProjectIgnore
     # The complete parsed repository; use this for repository-wide graph context only.
     documents: Mapping[Path, Document]
     # The files selected by the current check/fix invocation; scope file diagnostics to this set.
@@ -354,37 +356,35 @@ class _NonDurableLocalTargetRule(_Rule):
 
     def _evaluate(self, context: RuleContext) -> list[Diagnostic]:
         policy = TargetDurabilityPolicy.from_repository(
-            root=context.root,
+            ignore=context.ignore,
             exclude_patterns=context.config.exclude,
         )
-        diagnostics: list[Diagnostic] = []
+        by_target: dict[Path, list[PolicyLink]] = {}
         for link in context.policy_links:
             local = link.local
             if (
-                local is None
-                or not local.exists
-                or local.outside_root
-                or local.canonical_path is None
+                local is not None
+                and local.exists
+                and not local.outside_root
+                and local.canonical_path is not None
             ):
-                continue
-            durability = policy.classify(local.canonical_path)
+                by_target.setdefault(local.canonical_path, []).append(link)
+
+        diagnostics: list[Diagnostic] = []
+        for target, durability in policy.classify(by_target.keys()).items():
             if not durability.excluded:
                 continue
-
             reasons: list[str] = []
-            if durability.gitignored:
-                reasons.append("Git ignore policy")
+            if durability.ignored:
+                reasons.append(f"{context.ignore.label} ignore policy")
             if durability.mdrepo_excluded:
                 reasons.append("mdrepo exclude policy")
-            diagnostics.append(
-                _link_diagnostic(
-                    metadata=self.metadata,
-                    link=link,
-                    message=(
-                        "local target is not durable because it is excluded by "
-                        f"{' and '.join(reasons)}"
-                    ),
-                )
+            message = (
+                f"local target is not durable because it is excluded by {' and '.join(reasons)}"
+            )
+            diagnostics.extend(
+                _link_diagnostic(metadata=self.metadata, link=link, message=message)
+                for link in by_target[target]
             )
         return diagnostics
 

@@ -158,9 +158,10 @@ python -m mdrepo config
   missing submodule or a skipped generation step. A case-sensitive runner can
   expose a spelling mismatch hidden by a local filesystem.
 - **Different pages are checked.** Verify the job's working directory, both tools'
-  exclusions and [Git ignores](gitignore.md), including machine-specific excludes.
-  On builds that list `doctor` in `mdrepo --help`, run `mdrepo doctor path/to/page.md`
-  for the page in question.
+  exclusions and any machine-specific ignores. On builds with
+  [workspace detection](configuration.md#workspace-ignore-policy), compare the root,
+  backend and fallback reason from `mdrepo doctor path/to/page.md` in both environments.
+  Check out each nested project and run its checks from its own root.
 - **A command is missing.** Check the install log and active environment. Use
   `rumdl` from that environment and the same `python` for pip and mdrepo.
 
@@ -279,7 +280,7 @@ enabled = true
 roots = ["README.md", "docs/index.md"]
 ```
 
-Markdown discovery respects the [Git-ignore policy](gitignore.md) by default in addition to
+In Git jobs, discovery respects the [Git-ignore policy](gitignore.md) in addition to
 `include` and `exclude`. Set `respect-gitignore = false` only when generated, scratch, vendor, or
 legacy Markdown must be inspected explicitly. With durable-target checking enabled, `MDR006` applies
 the same policy, including conventional global ignores and repository `info/exclude`, to existing

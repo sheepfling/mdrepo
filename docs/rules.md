@@ -69,7 +69,7 @@ With `--root ..`, the same filename refers to the top-level README.
 
 1. Confirm the project root and configuration files in load order. If the root is
    wrong, repeat with `--root /path/to/project`. Use `mdrepo config` for every setting.
-2. Check the file's scope. A Git ignore can name the exact pattern, source and line.
+2. Check the file's scope. The ignore backend can name the exact pattern, source and line.
    For a pattern exclusion, inspect `include` and `exclude`. An explicitly named file
    still has to match the discovery policy.
 3. Compare the selected count with the repository total. A directory can select
@@ -197,8 +197,9 @@ The default is `links.check-case = true`.
 **Link to a durable target** · Error · On by default · Manual repair
 
 `[Results](build/report.md)` can work locally while the report is excluded.
-Read the diagnostic to distinguish Git ignore policy from mdrepo's `exclude` list.
-Check [ignore sources](gitignore.md#semantics), including global excludes and
+Run `mdrepo doctor` to see the [active backend](configuration.md#workspace-ignore-policy).
+The diagnostic names the workspace policy, mdrepo's `exclude` list or both.
+For Git, check [ignore sources](gitignore.md#semantics), including global excludes and
 `info/exclude`, before changing a shared policy. Prefer a tracked source page or
 published report. An absent report falls under [MDR004](#mdr004).
 

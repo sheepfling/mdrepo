@@ -44,12 +44,15 @@ def run_repository(
     """Parse the repository and evaluate every enabled focused rule."""
 
     root = loaded_config.root
-    project_paths = collect_project_markdown(root=root, config=loaded_config.model)
+    project_paths = collect_project_markdown(
+        root=root, config=loaded_config.model, ignore=loaded_config.ignore
+    )
     selected_paths = select_requested_markdown(
         root=root,
         config=loaded_config.model,
         requested_paths=requested_paths,
         project_paths=project_paths,
+        ignore=loaded_config.ignore,
     )
 
     parser = MarkdownParser()
@@ -84,9 +87,11 @@ def run_repository(
             root=root,
             documents=documents,
             config=loaded_config.model,
+            ignore=loaded_config.ignore,
         )
 
     context = RuleContext(
+        ignore=loaded_config.ignore,
         root=root,
         config=loaded_config.model,
         documents=documents,

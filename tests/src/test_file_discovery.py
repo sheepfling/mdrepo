@@ -7,7 +7,7 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
-from ignore_walk import IgnoreWalker
+from ignore_walk import IgnoreWalkEntry, IgnoreWalker
 
 from mdrepo._config import ApplicationConfig
 from mdrepo._files import (
@@ -172,7 +172,8 @@ def test_project_discovery_requires_regular_file(
     """Skip a candidate replaced by a directory since the walker's scan."""
     candidate = repository.path("page.md")
     candidate.mkdir()
-    with patch.object(IgnoreWalker, "iter_files", return_value=iter([candidate])):
+    entry = IgnoreWalkEntry(directory=repository.root, dir_names=[], file_names=[candidate.name])
+    with patch.object(IgnoreWalker, "walk", return_value=iter([entry])):
         assert collect_project_markdown(root=repository.root, config=ApplicationConfig()) == ()
 
 

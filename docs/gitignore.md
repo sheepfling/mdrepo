@@ -3,9 +3,10 @@
 `mdrepo` delegates Git-ignore parsing, matching, and safe traversal to
 [`ignore-walk`](https://pypi.org/project/ignore-walk/), the successor to `gitignore-walk`.
 
-Discovery, the orphan graph and `MDR006` use portable rules. When a Git checkout has an
-index and Git is available, mdrepo also takes a snapshot with `git ls-files` for each
-operation. Files in the index, including staged additions, stay eligible even inside an
+The CLI [selects a workspace policy](configuration.md#workspace-ignore-policy).
+In a Git checkout with Git and an index available, the default hybrid backend reads
+Git settings and batches membership queries with `git ls-files`. Files in the index,
+including staged additions, stay eligible even inside an
 ignored directory. Untracked siblings still follow the rules. Explicit mdrepo exclusions
 and default exclusions such as `build/` still apply.
 
@@ -149,13 +150,13 @@ such as `[z-a]` still raise `GitIgnoreError`. Error details are supplied by the 
 
 ## mdrepo policy integration
 
-The same evaluator powers `MDR006`, which reports existing links to Git-ignored targets. It also
+The selected Git backend powers `MDR006`, which flags links to Git-ignored targets. It also
 controls Markdown discovery when `respect-gitignore = true` (the default) and prevents ignored
 documents from creating orphan-graph noise. Set that option to `false` only when ignored Markdown
 must be inspected explicitly; durability checks still report links to ignored targets.
 
-Markdown discovery uses `ignore_walk.IgnoreWalker.iter_files()` with the project policy
-to visit regular files without following symlinks. It applies mdrepo's ordered `include`
+Markdown discovery uses `ignore_walk.IgnoreWalker.walk()` to skip nested checkouts and
+visit regular files without following symlinks. It applies mdrepo's ordered `include`
 and `exclude` patterns separately from the Git-ignore policy.
 
 The focused regression suite is in `tests/src/test_gitignore.py` and runs as part of the normal

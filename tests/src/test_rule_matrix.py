@@ -58,6 +58,7 @@ def _context(
         for occurrence in document.policy_occurrences
     )
     return RuleContext(
+        ignore=repository.ignore,
         root=repository.root,
         config=ApplicationConfig.model_validate(config_data),
         documents={document.path: document},
@@ -115,6 +116,7 @@ def test_root_relative_allowance_does_not_allow_machine_absolute_links(
         span=None,
     )
     context = RuleContext(
+        ignore=repository.ignore,
         root=repository.root,
         config=ApplicationConfig.model_validate({"links": {"allow-root-relative": True}}),
         documents={document.path: document},
@@ -161,6 +163,7 @@ def test_case_rule_and_missing_graph_root_are_guarded(repository: RepositoryBuil
     assert _RULES[RuleId.TARGET_CASE].check(context)[0].rule_id == "MDR005"
 
     no_root = RuleContext(
+        ignore=context.ignore,
         root=repository.root,
         config=ApplicationConfig.model_validate({"orphans": {"enabled": True}}),
         documents=context.documents,

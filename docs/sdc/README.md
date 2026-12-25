@@ -4,7 +4,7 @@ Repository policy specification · Draft 1
 
 Given a repository, its effective policy and today's date, report nonportable Markdown
 links, unreachable pages and expired or unused exceptions.
-Run offline. Leave formatting, heading validation, site navigation and HTTP checks to
+Run offline by default. Leave formatting, heading validation, site navigation and HTTP checks to
 [other tools](../responsibility-boundary.md).
 
 For an existing local directory, `mdrepo check .` reports `MDR007`.
@@ -24,16 +24,18 @@ resolve the discrepancy against this section.
 
 Use the explicit root if provided. Otherwise start discovery at the working directory.
 For `check`, `fix` and `doctor` with an existing first input, start at that directory
-or the file's parent. Search upward for the nearest mdrepo configuration. Fall back
-to the nearest Git root, then the starting directory.
+or the file's parent. Search upward for mdrepo configuration up to and including
+the nearest workspace root. Fall back to that root, then the starting directory.
 At the root, apply `[tool.mdrepo]` in `pyproject.toml`, then `mdrepo.toml`, then
 `.mdrepo.toml`. Apply explicit overlays in order, then dotted overrides. Merge tables,
 replace lists and scalars, and prepend the built-in exclusions to the final exclusion list.
 Preserve pattern order and repeats. Reject unknown keys and rule IDs.
 
 Discover regular, non-symlink Markdown files matching the [configured scope](../configuration.md).
-Skip Git-ignored sources by default. When Git can read the index, retain indexed files
-for discovery, graph membership and MDR006 even if an ignore rule matches them.
+Skip metadata and nested checkouts. Use one [workspace policy](../configuration.md#workspace-ignore-policy)
+for discovery, graph membership and MDR006. Skip ignored sources by default but keep
+known tracked files eligible under automatic membership selection. Require an explicit
+mode for ambiguous workspaces and CLI permission for connected Perforce queries.
 Explicit mdrepo exclusions still apply. Explicit paths narrow the files diagnosed or edited.
 They cannot admit excluded files or shrink the graph used to determine reachability.
 Resolve relative document arguments from the working directory or explicit `--root`.
@@ -52,14 +54,14 @@ document and check the resolved path against the repository boundary.
   Policy may allow repository-root paths. **MDR003** flags escapes unless explicitly allowed.
 - **MDR004** reports missing local targets only when enabled. It defaults off.
 - **MDR006** flags existing targets excluded by mdrepo or the
-  [Git-ignore policy](../gitignore.md), even when inspecting ignored sources.
+  [workspace policy](../configuration.md#workspace-ignore-policy), even when inspecting ignored sources.
 - **MDR007** flags trailing separators on existing in-repository relative directories.
   Leave files, missing paths, absolute paths and escapes out of this rule.
 
 ### S3. Determine reachability
 
 Build a directed graph over discovered documents eligible under the
-[Git-ignore policy](../gitignore.md). Follow link uses, including references.
+[workspace policy](../configuration.md#workspace-ignore-policy). Follow link uses, including references.
 Images and unused definitions add no edges. Try the document itself, then configured
 directory indexes, then enabled extensionless candidates in configured order.
 
@@ -115,8 +117,9 @@ Break ties by configured root order, then sorted paths. Support text and JSON.
 For both views, honor `--graph-format` first, then an explicit `--format json`.
 Otherwise use text regardless of the configured diagnostic output.
 
-`doctor [PATH]` reports configuration sources, discovery scope and graph eligibility
-without parsing Markdown. It can explain a file excluded from discovery or the graph.
+`doctor [PATH]` reports configuration sources, workspace, ignore backend, fallback reason,
+discovery scope and graph eligibility without parsing Markdown. It can explain a file
+excluded from discovery or the graph.
 Inspection succeeds even for an excluded file in `doctor` or an unreachable page in
 `graph`. Invalid inputs and configuration errors return **2**.
 
