@@ -139,12 +139,15 @@ def _build_parser() -> argparse.ArgumentParser:
         action="extend",
         type=rule_tokens,
         metavar="RULES",
-        help="Ignore comma-separated rule IDs. Repeat to extend the ignore set.",
+        help="Skip rule IDs (comma-separated or repeated). Use --set for workspace ignore rules.",
     )
 
     parser = argparse.ArgumentParser(
         prog="mdrepo",
-        description="Check Markdown links and page reachability across a repository.",
+        description=(
+            "Check Markdown links and page reachability across a repository.\n"
+            "Automatically detect the workspace and apply its ignore rules with ignore-walk."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Try these read-only commands from your project root\n"
@@ -186,12 +189,19 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser(
         "doctor",
         parents=[common],
-        help="Inspect configuration, discovery and graph roots without reading Markdown.",
+        help="Show the workspace, ignore backend, file scope and graph roots.",
+        description=(
+            "See which workspace and ignore backend mdrepo uses, why it fell back\n"
+            "and which pages it selects, without reading Markdown."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Inspect one file or review all settings\n"
+            "Inspect a file, the active backend or the configured settings\n"
             "  mdrepo doctor docs/guide.md\n"
-            "  mdrepo config"
+            "  mdrepo doctor --format json\n"
+            "  mdrepo config\n\n"
+            "Try portable rules without running a version control client\n"
+            """  mdrepo doctor --set 'ignore={mode="auto",execution="portable"}'"""
         ),
     )
     doctor.add_argument(
@@ -318,7 +328,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print resolved configuration as JSON.",
         description="Show the root, source files and effective settings as JSON.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="Try a setting without editing a file\n  mdrepo config --set orphans.enabled=true",
+        epilog=(
+            "Try a setting without editing a file\n"
+            "  mdrepo config --set orphans.enabled=true\n\n"
+            "Run mdrepo doctor to see which ignore backend the workspace selects."
+        ),
     )
     return parser
 

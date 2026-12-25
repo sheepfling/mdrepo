@@ -120,49 +120,31 @@ recorded through `[[tool.mdrepo.exceptions]]` with an ID and reason. See
 
 ## Workspace ignore policy
 
-Start with `mdrepo doctor`. No extra configuration is needed for most checkouts.
-mdrepo asks [ignore-walk](https://pypi.org/project/ignore-walk/0.0.3/) to select the
-nearest workspace and uses the same policy for discovery, graph eligibility and
-[MDR006](rules.md#mdr006). The standalone [Python API](gitignore.md#python-api)
-continues to evaluate Git rules.
+Use the [workspace guide](workspaces.md) to compare backends, try a one-off override
+or diagnose a fallback. By default, [ignore-walk](https://pypi.org/project/ignore-walk/0.0.3/)
+detects the nearest workspace and prefers tracked-file information. One policy
+governs discovery, graph eligibility and [MDR006](rules.md#mdr006). The standalone
+[Python API](gitignore.md#python-api) evaluates portable Git rules.
 
-| Workspace  | Local evidence                                               |
-| ---------- | ------------------------------------------------------------ |
-| Git        | `.git` directory or worktree file                            |
-| Mercurial  | `.hg`                                                        |
-| Subversion | `.svn`                                                       |
-| Breezy     | `.bzr`                                                       |
-| Darcs      | `_darcs`                                                     |
-| Fossil     | `.fslckout` or `_FOSSIL_`                                    |
-| Sapling    | `.sl`                                                        |
-| Jujutsu    | `.jj`                                                        |
-| Perforce   | `.p4ignore` or `p4ignore.txt` if no checkout marker is found |
+| Workspace  | Scheme       | Client   | Local evidence                                               |
+| ---------- | ------------ | -------- | ------------------------------------------------------------ |
+| Git        | `git`        | `git`    | `.git` directory or worktree file                            |
+| Mercurial  | `mercurial`  | `hg`     | `.hg`                                                        |
+| Subversion | `subversion` | `svn`    | `.svn`                                                       |
+| Breezy     | `breezy`     | `brz`    | `.bzr`                                                       |
+| Darcs      | `darcs`      | `darcs`  | `_darcs`                                                     |
+| Fossil     | `fossil`     | `fossil` | `.fslckout` or `_FOSSIL_`                                    |
+| Sapling    | `sapling`    | `sl`     | `.sl`                                                        |
+| Jujutsu    | `jujutsu`    | `jj`     | `.jj`                                                        |
+| Perforce   | `perforce`   | `p4`     | `.p4ignore` or `p4ignore.txt` if no checkout marker is found |
 
-**Nested checkouts.** A parent scan skips metadata and directories with their own
-workspace markers. For a Mercurial checkout inside a Git tree, run these from the
-Git root to inspect each scope. The first command uses the child's settings even
-if only the parent has an mdrepo configuration.
+Parent scans skip metadata and [nested checkouts](workspaces.md#check-a-nested-workspace).
+A Perforce ignore file alone creates no such boundary. Jujutsu and Sapling take
+precedence over a colocated Git marker. Other ties require an explicit scheme.
 
-```bash
-mdrepo doctor child/README.md
-mdrepo doctor --root . child/README.md
-mdrepo check --root child .
-```
-
-Jujutsu and Sapling take precedence over a colocated Git marker. For other ties,
-choose a mode explicitly. A Perforce ignore file alone does not create a nested
-checkout boundary. To scan such a directory inside Git, use
-`mdrepo check --root child --set ignore.mode=perforce-portable .`.
-
-**Choosing a backend.** The default `mode = "auto"` prefers tracked-file information.
-Missing clients or disabled Perforce connectivity can cause a fallback to portable
-rules. A plain source directory or a Git directory without an index uses portable
-Git rules by default. Check `mdrepo doctor --format json` for the fallback reason.
-A broken client or an invalid ignore file can fail the scan with exit code 2.
-
-For a client-free check on both developer machines and CI, add this to `pyproject.toml`.
-Use `[ignore]` in `mdrepo.toml`. Portable matching can omit tracked-file information
-and settings stored by the client, such as Subversion properties.
+**Policy table.** Use `[tool.mdrepo.ignore]` in `pyproject.toml` or `[ignore]` in
+`mdrepo.toml`. When present, the table requires `mode`. mdrepo validates the table
+with `ignore_walk.selection.PolicyConfig`. For client-free matching, use this example.
 
 ```toml
 # mdrepo-doc-example
@@ -171,19 +153,16 @@ mode = "auto"
 execution = "portable"
 ```
 
-Use either `execution` (`portable`, `native`, `prefer-native`) or `membership`
-(`rules-only`, `prefer-membership`, `require-membership`) with `auto`. To fail when
-membership is unavailable, replace the `execution` line with
-`membership = "require-membership"`. For an explicit mode, supply its own settings.
-mdrepo validates the table with `ignore_walk.selection.PolicyConfig` and requires a
-`mode` when the table is present. To try an explicit mode with default settings, run
-`mdrepo doctor --set ignore.mode=mercurial-portable` in a project without that table.
-
-**Perforce.** By default mdrepo can read local ignore rules offline. Connected
-workspace and membership queries require `--allow-vcs-network` on each invocation.
-Only grant it in a trusted checkout. Project configuration cannot grant permission,
-supply executables or set the process environment. Native clients still use their
-own configuration. The flag does not sandbox those programs.
+- With `auto`, choose [either execution or membership](workspaces.md#save-a-policy-for-the-team).
+  Omitting both prefers membership. A plain directory or Git directory without
+  an index uses portable Git rules by default.
+- For a specific evaluator, use a [scheme and suffix](workspaces.md#choose-a-specific-version-control-system)
+  such as `mercurial-portable`. Remove keys specific to the previous mode.
+  A full override such as `--set 'ignore={mode="mercurial-portable"}'` replaces
+  the table for one invocation.
+- [Connected Perforce queries](workspaces.md#perforce) require `--allow-vcs-network`
+  on each invocation. Project settings cannot grant this permission, supply
+  executables or set the process environment.
 
 ## Programmatic Git-ignore checks
 

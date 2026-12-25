@@ -4,6 +4,11 @@ Check Markdown links across a repository. Find paths that only work on one machi
 links into ignored directories and pages readers cannot reach from your README.
 Preview safe edits before changing any files.
 
+**Works with nine version control systems.** mdrepo uses
+[ignore-walk](https://pypi.org/project/ignore-walk/) to detect Git, Mercurial,
+Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu workspaces.
+It skips ignored drafts and keeps tracked pages when tracking information is available.
+
 To use both tools in your own repository, follow the
 [rumdl and mdrepo setup](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md).
 It covers the first install, a teammate's fresh clone and the checks to run in CI.
@@ -28,9 +33,10 @@ mdrepo doctor
 mdrepo check . --summary
 ```
 
-`doctor` shows the project root, active settings and how many documents were found.
-Check those numbers before relying on a clean result. If a page is missing from the
-scan, run `mdrepo doctor` with its path to see why.
+`doctor` shows the workspace, ignore backend and document counts. For example,
+`git-hybrid` combines Git ignore rules with the index. If a page is missing, run
+`mdrepo doctor` with its path. See how to [choose a backend][workspaces] to
+run without a client or require tracked-file information in CI.
 
 ## Try one repair
 
@@ -83,3 +89,5 @@ All three commands now exit with `0`. Exit `2` means the command could not compl
 See the [rule reference](https://github.com/sheepfling/mdrepo/blob/main/docs/rules.md),
 [configuration guide](https://github.com/sheepfling/mdrepo/blob/main/docs/configuration.md)
 and [CI examples](https://github.com/sheepfling/mdrepo/blob/main/docs/ci-integration.md).
+
+[workspaces]: https://github.com/sheepfling/mdrepo/blob/main/docs/workspaces.md

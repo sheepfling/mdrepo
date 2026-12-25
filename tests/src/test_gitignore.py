@@ -1,7 +1,6 @@
 """Git-ignore hierarchy and durable-target policy coverage."""
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -665,14 +664,12 @@ def test_walker_rejects_a_policy_for_another_root(tmp_path: Path) -> None:
         GitIgnoreWalker(child, policy=GitIgnorePolicy(tmp_path))
 
 
-@pytest.mark.skipif(not shutil.which("git"), reason="Git needed to populate the index")
 def test_tracked_ignored_file_remains_discoverable_and_durable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    git_repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
-        monkeypatch.delenv(name, raising=False)
-    subprocess.run(["git", "init", "-q", "-b", "master"], check=True)
+    tmp_path = git_repository.root
     (tmp_path / "manuals").mkdir()
     guide = tmp_path / "manuals" / "guide.md"
     guide.write_text("# Guide\n", encoding="utf-8")

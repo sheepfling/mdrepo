@@ -3,7 +3,9 @@
 `mdrepo` delegates Git-ignore parsing, matching, and safe traversal to
 [`ignore-walk`](https://pypi.org/project/ignore-walk/), the successor to `gitignore-walk`.
 
-The CLI [selects a workspace policy](configuration.md#workspace-ignore-policy).
+For CLI setup across all nine version control systems, see
+[choose a workspace backend](workspaces.md). This page covers Git and the Python API.
+
 In a Git checkout with Git and an index available, the default hybrid backend reads
 Git settings and batches membership queries with `git ls-files`. Files in the index,
 including staged additions, stay eligible even inside an

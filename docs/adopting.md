@@ -2,9 +2,7 @@
 
 Run both tools in **the repository whose Markdown you want to check**. A docs-only
 repository works too. The examples use Git and Python. For another version control
-system, use its checkout command and review [workspace detection](configuration.md#workspace-ignore-policy).
-The example pin below predates multi-workspace support. For that feature, install
-the same newer mdrepo build locally and in CI.
+system, use its checkout command and review [workspace detection](workspaces.md).
 
 - **Setting up a repository?** Start below and commit the setup once.
 - **Just cloned a configured repository?** [Install the tools](#2-install-both-tools)
@@ -45,6 +43,12 @@ rumdl==0.2.79
 This example uses Python 3.11 because the pinned mdrepo release requires 3.11 or
 newer. For Python 3.10, choose a build that declares 3.10 support and make it
 available to both environments. Keep one set of pins in version control.
+
+**Using automatic workspace detection?** The example mdrepo pin predates this feature.
+Use the same newer build locally and in CI. Run `python -m mdrepo doctor` in both
+checkouts and compare the `Ignore policy` lines. For tracked-file information,
+install the [client for your workspace](configuration.md#workspace-ignore-policy).
+You can also [choose portable rules or require tracking](workspaces.md#save-a-policy-for-the-team).
 
 **Already using a dependency manager?** Add both tools to the existing development
 group, update the lockfile and use the project's usual sync command locally and in

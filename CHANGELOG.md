@@ -9,8 +9,8 @@ non-prerelease release; the entries below document it and its preceding alpha se
   links to the same target now get separate diagnostics and edits on Windows.
 - Detect the [workspace ignore policy](docs/configuration.md#workspace-ignore-policy)
   for Git, Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
-  `mdrepo doctor` shows the active backend and fallback reason. Parent scans now skip
-  independent nested checkouts. Run mdrepo separately in each checkout.
+  `mdrepo doctor` shows the active backend and fallback reason. See how to
+  [choose a backend](docs/workspaces.md) and run separate checks in nested checkouts.
 - Keep indexed files eligible for discovery, orphan checks and link durability checks
   when Git is available, including files inside ignored directories.
 - Replaced `gitignore-walk` with `ignore-walk==0.0.3`. The new dependency requires

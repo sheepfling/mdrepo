@@ -197,7 +197,8 @@ The default is `links.check-case = true`.
 **Link to a durable target** · Error · On by default · Manual repair
 
 `[Results](build/report.md)` can work locally while the report is excluded.
-Run `mdrepo doctor` to see the [active backend](configuration.md#workspace-ignore-policy).
+Run `mdrepo doctor` to see the active backend. Check
+[how tracked files affect this rule](workspaces.md#why-a-tracked-page-matters).
 The diagnostic names the workspace policy, mdrepo's `exclude` list or both.
 For Git, check [ignore sources](gitignore.md#semantics), including global excludes and
 `info/exclude`, before changing a shared policy. Prefer a tracked source page or
