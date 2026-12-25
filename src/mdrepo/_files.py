@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from stat import S_ISREG
 
 from ignore_walk import IgnoreWalker
 from ignore_walk.git import GitIgnoreSpec, GitPortablePolicy, matches_gitignore, parse_gitignore
@@ -64,7 +65,7 @@ def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[
             if _pattern_reason(relative, include=include_spec, exclude=exclude_spec):
                 continue
             # A directory entry can change after the walker has listed its name.
-            if not path.is_symlink() and path.is_file():
+            if S_ISREG(path.stat(follow_symlinks=False).st_mode):
                 collected.append(path.resolve())
     except (GitIgnoreError, OSError) as error:
         raise FileDiscoveryError(
