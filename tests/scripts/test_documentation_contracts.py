@@ -95,7 +95,7 @@ def test_workspace_guide_distinguishes_tracking_from_rule_evaluation(
     run(required, status=2)
 
 
-def test_adoption_example_separates_missing_links_from_unreachable_pages(
+def test_adoption_example_separates_rumdl_and_mdrepo_findings(
     repository: RepositoryBuilder,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -119,6 +119,13 @@ def test_adoption_example_separates_missing_links_from_unreachable_pages(
     missing = check_documents()
     assert missing.returncode == 1 and "MD057" in missing.stdout
     assert repository.run(monkeypatch, "check", ".") == 0
+
+    repository.write_text(".gitignore", "coverage.html\n")
+    repository.write_text("coverage.html", "<h1>Coverage</h1>\n")
+    repository.markdown("README.md", readme + "\n[Coverage](coverage.html)\n")
+    assert check_documents().returncode == 0
+    assert repository.run(monkeypatch, "check", ".") == 1
+    assert "MDR006" in capsys.readouterr().out
 
     repository.markdown("README.md", readme)
     repository.markdown("unlinked.md", "# Unlinked\n")

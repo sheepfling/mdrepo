@@ -14,14 +14,17 @@ rumdl                                   mdrepo
 
 syntax and structure                    portable local path policy
 formatting and ordinary lint rules      exact on-disk path spelling
-local target existence                  rooted document reachability
-heading-fragment validity               rooted document reachability
+local target existence                  links to ignored or excluded files
+heading-fragment validity               reachability from entry pages
 Markdown flavor behavior                governed exception lifecycle
 
                          Live HTTP reachability
                          ──────────────────────
                          deliberately not checked
 ```
+
+Try the [paired walkthrough](adopting.md#verify-the-setup) to see which tool catches
+a missing file, a link to an ignored report, and an unreachable page.
 
 ## Ownership rule
 
@@ -54,7 +57,7 @@ policy, retry policy, or interpretation of a remote server response.
 | No drive path, UNC path, home-relative path, or `file:` URL            | `mdrepo`                                      | These destinations embed one machine's filesystem assumptions.               |
 | A local destination must not escape the repository root                | `mdrepo`                                      | The repository root is required to decide the rule.                          |
 | Destination spelling matches exact on-disk case                        | `mdrepo`                                      | This protects Windows-authored links from failing on case-sensitive systems. |
-| Existing local target is outside workspace and mdrepo exclusions       | `mdrepo`                                      | Existence alone does not prove that the target is durable in a checkout.     |
+| Links to existing files ignored by the workspace or excluded by mdrepo | `mdrepo`                                      | A report can exist locally and be missing from a fresh clone.                |
 | Markdown page is reachable from configured documentation roots         | `mdrepo`                                      | This is a generic repository-wide graph property.                            |
 | Exception has a reason, is unexpired, and still suppresses something   | `mdrepo`                                      | This is repository-policy governance rather than Markdown linting.           |
 | External website currently responds                                    | Neither                                       | The focused toolchain intentionally performs no network crawl.               |

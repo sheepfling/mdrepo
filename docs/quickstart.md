@@ -4,17 +4,22 @@
 links that break on another machine, find pages readers can't reach from your
 README, and flag expired or unused policy exceptions.
 
+**Already using rumdl?** Keep it for Markdown formatting, missing files, and
+heading fragments. A link to `coverage.html` can pass rumdl's file check on your
+machine. If Git ignores the report, mdrepo flags the link before it breaks in a
+fresh clone. [Try both checks][verify].
+
 - **Links and assets.** Check paths in links, images, and reference definitions.
-  Catch mismatched capitalization, paths outside the repository, and links to
-  ignored files. Preview safe repairs before writing them.
+  Catch mismatched capitalization, machine-specific paths, and links outside
+  the repository. Preview safe repairs before writing them.
 - **Documentation structure.** Turn on reachability checks to find pages with
-  no path from your README or other starting pages.
+  no path from your README or other starting pages. Two guides can link to
+  each other and still be unreachable from the README.
 - **Policy exceptions.** See which exceptions have expired or no longer suppress
   a finding during a full check.
 
-mdrepo recognizes [nine version control systems][workspaces]. Use it on its own
-or [pair it with rumdl](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md)
-for formatting, missing files, and heading fragments.
+mdrepo recognizes [nine version control systems][workspaces].
+Run it on its own or [pair it with rumdl locally and in CI][adopting].
 
 ## Check a project
 
@@ -92,5 +97,9 @@ available. Run `mdrepo doctor` to see the active backend. You can also
 See the [rule reference](https://github.com/sheepfling/mdrepo/blob/main/docs/rules.md),
 [configuration guide](https://github.com/sheepfling/mdrepo/blob/main/docs/configuration.md),
 and [CI examples](https://github.com/sheepfling/mdrepo/blob/main/docs/ci-integration.md).
+
+[adopting]: https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md
+
+[verify]: https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md#verify-the-setup
 
 [workspaces]: https://github.com/sheepfling/mdrepo/blob/main/docs/workspaces.md

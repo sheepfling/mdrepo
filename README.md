@@ -4,6 +4,11 @@
 links that break on another machine, find pages readers can't reach from your
 README, and flag expired or unused policy exceptions.
 
+**Already using rumdl?** Keep it for Markdown formatting, missing files, and
+heading fragments. A link to `coverage.html` can pass rumdl's file check on your
+machine. If Git ignores the report, mdrepo [flags the link](docs/rules.md#mdr006)
+before it breaks in a fresh clone. [Try both checks](docs/adopting.md#verify-the-setup).
+
 [![Python 3.10+][python-badge]][python]
 [![License: MIT][license-badge]][license]
 
@@ -11,7 +16,6 @@ Of the [11 built-in rules](#built-in-rules), 8 run by default and 4 offer safe r
 
 - **Links and assets.** Check links, images, and reference definitions for incorrect
   capitalization, machine-specific paths, and targets outside the repository.
-  Catch links to ignored or excluded files, such as a locally generated report.
 - **Documentation structure.** Enable [reachability checks](docs/rules.md#mdr101)
   to find pages with no path from your chosen entry points. Two guides can link
   to each other and still be unreachable from the README.
@@ -19,8 +23,7 @@ Of the [11 built-in rules](#built-in-rules), 8 run by default and 4 offer safe r
   expires. A full check also flags exceptions that no longer suppress a finding.
 
 mdrepo recognizes [nine version control systems](#check-which-files-are-included).
-Use it on its own or [pair it with rumdl](docs/adopting.md) for Markdown formatting,
-missing files, and heading fragments.
+Run it on its own or [pair it with rumdl locally and in CI](docs/adopting.md).
 
 ## Quick start
 
@@ -99,15 +102,16 @@ mdrepo and [rumdl][rumdl] run independently. Each tool reads its own settings
 and reports its own findings. [Test a clean clone](docs/ci-integration.md#reproduce-ci-locally)
 or [add CI checks](docs/ci-integration.md#github-actions).
 
-| Question                                                                       | Authority                   |
-| ------------------------------------------------------------------------------ | --------------------------- |
-| Is the Markdown valid, consistently formatted, and flavor-aware?               | `rumdl`                     |
-| Does a relative target or heading fragment exist?                              | `rumdl` `MD057` and `MD051` |
-| Are local paths portable, root-bounded, and cased exactly like the filesystem? | `mdrepo`                    |
-| Is each page reachable from a configured documentation root?                   | `mdrepo`                    |
-| Are policy exceptions justified, current, and still necessary?                 | `mdrepo`                    |
-| Does a generated documentation site build and route correctly?                 | The site build              |
-| Does an external URL currently respond?                                        | A dedicated network checker |
+| Question                                                            | Authority                   |
+| ------------------------------------------------------------------- | --------------------------- |
+| Is the Markdown valid, consistently formatted, and flavor-aware?    | `rumdl`                     |
+| Does a relative target or heading fragment exist?                   | `rumdl` `MD057` and `MD051` |
+| Do paths stay inside the repository and match the spelling on disk? | `mdrepo`                    |
+| Does a link point to an existing file that is ignored or excluded?  | `mdrepo`                    |
+| Can readers follow links from an entry page to every guide?         | `mdrepo` (opt-in)           |
+| Are policy exceptions justified, current, and still necessary?      | `mdrepo`                    |
+| Does a generated documentation site build and route correctly?      | The site build              |
+| Does an external URL currently respond?                             | A dedicated network checker |
 
 See the [responsibility guide](docs/responsibility-boundary.md) for details,
 including how MkDocs navigation differs from following links between pages.

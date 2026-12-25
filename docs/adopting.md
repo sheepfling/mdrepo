@@ -150,7 +150,8 @@ can be silent. Run `python -m mdrepo check . --summary` for counts.
 
 ### Verify the setup
 
-Try this in a scratch repository with the settings above. Create two files.
+In a scratch Git repository, [install both tools](#2-install-both-tools) and
+[use the example settings](#3-configure-the-repository-once). Create two files.
 
 **`README.md`**
 
@@ -166,11 +167,19 @@ Try this in a scratch repository with the settings above. Create two files.
 # Guide
 ```
 
-1. Run both checks. Both pass.
-2. Append a blank line and `[Missing](missing.md)` to the README. Only rumdl
-   reports the missing file (`MD057`). Remove the added lines.
-3. Add `unlinked.md` containing `# Unlinked`. Only mdrepo reports the unreachable
-   page (`MDR101`). Link it from the README and rerun both checks.
+Run `rumdl check .` and `python -m mdrepo check .`. Both should pass.
+Try each change separately and rerun both checks after each one.
+
+1. **Missing file.** Append a blank line and `[Missing](missing.md)` to the README.
+   Only rumdl reports the missing file (`MD057`). Remove the added lines.
+2. **Ignored report.** Create `coverage.html` in the root and add its name to
+   `.gitignore`. Append a blank line and `[Coverage](coverage.html)` to the README.
+   Locally, rumdl finds the file and only mdrepo flags the link ([MDR006](rules.md#mdr006)).
+   In a fresh clone without the report, rumdl catches the missing file (`MD057`).
+   Remove the added lines from the README.
+3. **Unreachable page.** Add `unlinked.md` containing `# Unlinked`. Only mdrepo
+   reports the unreachable page ([MDR101](rules.md#mdr101)). Link it from the
+   README and rerun both checks. Both should pass again.
 
 ### Repair locally
 
