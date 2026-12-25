@@ -2,10 +2,10 @@
 
 **mdrepo is a repository-wide Markdown linter.** Run it locally or in CI to catch
 links that break on another machine, find pages readers can't reach from your
-README and flag expired or unused policy exceptions.
+README, and flag expired or unused policy exceptions.
 
-- **Links and assets.** Check paths in links, images and reference definitions.
-  Catch mismatched capitalization, paths outside the repository and links to
+- **Links and assets.** Check paths in links, images, and reference definitions.
+  Catch mismatched capitalization, paths outside the repository, and links to
   ignored files. Preview safe repairs before writing them.
 - **Documentation structure.** Turn on reachability checks to find pages with
   no path from your README or other starting pages.
@@ -14,7 +14,7 @@ README and flag expired or unused policy exceptions.
 
 mdrepo recognizes [nine version control systems][workspaces]. Use it on its own
 or [pair it with rumdl](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md)
-for formatting, missing files and heading fragments.
+for formatting, missing files, and heading fragments.
 
 ## Check a project
 
@@ -40,7 +40,7 @@ Put `# Guide` in `docs/guide.md` and this one line in `README.md`.
 [Guide](/docs/guide.md)
 ```
 
-From that directory, check the README, look up the reported rule and preview its fix.
+From that directory, check the README, look up the reported rule, and preview its fix.
 The check and preview both exit with `1` in this example.
 
 ```bash
@@ -66,7 +66,7 @@ mdrepo check . --summary
 mdrepo graph --explain docs/guide.md
 ```
 
-Expect two documents, zero errors and `Shortest route: README.md -> docs/guide.md`.
+Expect two documents, zero errors, and `Shortest route: README.md -> docs/guide.md`.
 All three commands now exit with `0`. Exit `2` means the command could not complete.
 
 ## Choose what to check
@@ -84,13 +84,13 @@ Missing-file and reachability checks are off by default.
 ## How mdrepo selects files
 
 mdrepo uses [ignore-walk](https://pypi.org/project/ignore-walk/) to detect Git,
-Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
+Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling, and Jujutsu.
 It skips ignored drafts and keeps tracked pages when tracking information is
 available. Run `mdrepo doctor` to see the active backend. You can also
 [choose a backend][workspaces] or require tracked-file information in CI.
 
 See the [rule reference](https://github.com/sheepfling/mdrepo/blob/main/docs/rules.md),
-[configuration guide](https://github.com/sheepfling/mdrepo/blob/main/docs/configuration.md)
+[configuration guide](https://github.com/sheepfling/mdrepo/blob/main/docs/configuration.md),
 and [CI examples](https://github.com/sheepfling/mdrepo/blob/main/docs/ci-integration.md).
 
 [workspaces]: https://github.com/sheepfling/mdrepo/blob/main/docs/workspaces.md

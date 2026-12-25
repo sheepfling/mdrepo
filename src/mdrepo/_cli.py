@@ -145,7 +145,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mdrepo",
         description=(
-            "Repository-wide Markdown linter for links, reachability and policy exceptions.\n"
+            "Repository-wide Markdown linter for links, reachability, and policy exceptions.\n"
             "Check paths against your workspace and preview safe repairs.\n"
             "Missing-file and reachability checks are opt-in."
         ),
@@ -191,14 +191,14 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser(
         "doctor",
         parents=[common],
-        help="Show the workspace, ignore backend, file scope and graph roots.",
+        help="Show the workspace, ignore backend, file scope, and graph roots.",
         description=(
-            "See which workspace and ignore backend mdrepo uses, why it fell back\n"
+            "See which workspace and ignore backend mdrepo uses, why it fell back,\n"
             "and which pages it selects, without reading Markdown."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Inspect a file, the active backend or the configured settings\n"
+            "Inspect a file, the active backend, or the configured settings\n"
             "  mdrepo doctor docs/guide.md\n"
             "  mdrepo doctor --format json\n"
             "  mdrepo config\n\n"
@@ -210,7 +210,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "scope", nargs="?", metavar="PATH", help="Explain a file's inclusion or count a directory."
     )
 
-    summary_help = "Show document scope, severity, suppression and per-rule counts on stderr."
+    summary_help = "Show document scope, severity, suppression, and per-rule counts on stderr."
     check = subparsers.add_parser(
         "check",
         parents=[common],
@@ -322,13 +322,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "rule_id",
         nargs="?",
         metavar="ID",
-        help="Show an example, repair steps and a read-only command for one rule.",
+        help="Show an example, repair steps, and a read-only command for one rule.",
     )
     subparsers.add_parser(
         "config",
         parents=[common],
         help="Print resolved configuration as JSON.",
-        description="Show the root, source files and effective settings as JSON.",
+        description="Show the root, source files, and effective settings as JSON.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Try a setting without editing a file\n"

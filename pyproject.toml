@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mdrepo"
 dynamic = ["version"]
-description = "Repository-wide Markdown linter for link portability, documentation reachability and policy exceptions."
+description = "Repository-wide Markdown linter for link portability, documentation reachability, and policy exceptions."
 readme = "docs/quickstart.md"
 license = "MIT"
 license-files = ["LICENSE"]

@@ -21,11 +21,11 @@ cd my-project
 ```
 
 Run `git rev-parse --show-toplevel` to confirm the root and `git ls-files '*.md'` to
-see tracked pages. Decide which generated, archived or vendored trees belong in scope.
+see tracked pages. Decide which generated, archived, or vendored trees belong in scope.
 Identify the pages readers start from, such as `README.md` or `docs/index.md`.
 
 Check existing dependency files, lockfiles, `pyproject.toml`, rumdl and mdrepo settings,
-pre-commit hooks and CI jobs. Keep existing settings and add only what is missing.
+pre-commit hooks, and CI jobs. Keep existing settings and add only what is missing.
 Check which Python versions are available locally and on the runner.
 
 ## 2. Install both tools
@@ -44,7 +44,7 @@ mdrepo supports Python 3.10 and newer. These examples use Python 3.11 locally
 and in CI. Keep one set of pins in version control.
 
 **Already using a dependency manager?** Add both tools to the existing development
-group, update the lockfile and use the project's usual sync command locally and in
+group, update the lockfile, and use the project's usual sync command locally and in
 CI. For a Python package with a `dev` extra that can be `python -m pip install -e ".[dev]"`.
 Skip the separate requirements file and replace the install step in the CI examples.
 
@@ -137,7 +137,7 @@ If rumdl is already configured, merge any desired rules into the existing settin
 
 ## 4. Run both checks
 
-From the checkout root, finish formatting, tests and documentation generation first.
+From the checkout root, finish formatting, tests, and documentation generation first.
 Run each command separately so you can see both results.
 
 ```bash
@@ -184,9 +184,9 @@ if a page is missing from the scan.
 ## 5. Share the workflow
 
 Add the [GitHub Actions](ci-integration.md#github-actions),
-[GitLab CI](ci-integration.md#gitlab-ci) or [Azure Pipelines](ci-integration.md#azure-pipelines)
+[GitLab CI](ci-integration.md#gitlab-ci), or [Azure Pipelines](ci-integration.md#azure-pipelines)
 steps to your repository. Review `git status --short`. Commit the dependency file
-or lockfile, both tools' settings, relevant ignore rules, CI changes and intended
+or lockfile, both tools' settings, relevant ignore rules, CI changes, and intended
 Markdown edits. Leave the virtual environment and caches out of Git.
 
 [Check the committed tree locally](ci-integration.md#reproduce-ci-locally), then push

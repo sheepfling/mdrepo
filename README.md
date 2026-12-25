@@ -2,15 +2,15 @@
 
 **mdrepo is a repository-wide Markdown linter.** Run it locally or in CI to catch
 links that break on another machine, find pages readers can't reach from your
-README and flag expired or unused policy exceptions.
+README, and flag expired or unused policy exceptions.
 
 [![Python 3.10+][python-badge]][python]
 [![License: MIT][license-badge]][license]
 
 Of the [11 built-in rules](#built-in-rules), 8 run by default and 4 offer safe repairs.
 
-- **Links and assets.** Check links, images and reference definitions for incorrect
-  capitalization, machine-specific paths and targets outside the repository.
+- **Links and assets.** Check links, images, and reference definitions for incorrect
+  capitalization, machine-specific paths, and targets outside the repository.
   Catch links to ignored or excluded files, such as a locally generated report.
 - **Documentation structure.** Enable [reachability checks](docs/rules.md#mdr101)
   to find pages with no path from your chosen entry points. Two guides can link
@@ -20,7 +20,7 @@ Of the [11 built-in rules](#built-in-rules), 8 run by default and 4 offer safe r
 
 mdrepo recognizes [nine version control systems](#check-which-files-are-included).
 Use it on its own or [pair it with rumdl](docs/adopting.md) for Markdown formatting,
-missing files and heading fragments.
+missing files, and heading fragments.
 
 ## Quick start
 
@@ -82,12 +82,12 @@ route from a root or learn why the page is unreachable. You can also
 
 ### Check which files are included
 
-Run `mdrepo doctor` to see the project root, workspace, ignore policy and document
+Run `mdrepo doctor` to see the project root, workspace, ignore policy, and document
 counts. Use `mdrepo doctor path/to/file.md` to
 [explain a missing page](docs/rules.md#which-files-did-mdrepo-check).
 
 With [ignore-walk](https://pypi.org/project/ignore-walk/), mdrepo detects Git,
-Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
+Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling, and Jujutsu.
 When tracking information is available, a tracked guide stays in the scan even
 if it matches the same ignore rule as an untracked draft. Most checkouts need no
 setup. See how to [choose a backend](docs/workspaces.md) or
@@ -117,7 +117,7 @@ including how MkDocs navigation differs from following links between pages.
 `mdrepo` searches upward as far as the [workspace root](docs/configuration.md#workspace-ignore-policy).
 In the nearest configured directory it loads
 `[tool.mdrepo]` from `pyproject.toml`, then `mdrepo.toml`, then `.mdrepo.toml`.
-Run `mdrepo config` to see the root, effective settings and files in
+Run `mdrepo config` to see the root, effective settings, and files in
 [load order](docs/configuration.md#configuration-files-and-precedence).
 
 A small paired configuration is often enough:
@@ -180,7 +180,7 @@ for independent rumdl and mdrepo configuration, and the [CI integration guide](d
 for dependency, hook, and CI setup patterns.
 
 Run mdrepo separately in [nested checkouts](docs/workspaces.md#check-a-nested-workspace).
-Virtual environments, tool caches, `build/` and `dist/` remain excluded. Use `exclude`
+Virtual environments, tool caches, `build/`, and `dist/` remain excluded. Use `exclude`
 for project-specific output. To inspect ignored Markdown, set `respect-gitignore = false`.
 Those files stay outside the orphan graph and links to them can still trigger `MDR006`.
 
@@ -195,7 +195,7 @@ python -m mdrepo check .
 ```
 
 If either fails, [repair locally](docs/adopting.md#repair-locally), review
-the changes and rerun both checks. Leave missing files and heading fragments
+the changes, and rerun both checks. Leave missing files and heading fragments
 to rumdl. Enable `MDR004` only for standalone missing-file checks.
 
 A green run means the Markdown layer and repository-policy layer are clean. It does not claim that
@@ -204,26 +204,26 @@ remote websites respond or that a documentation generator can build the publishe
 ## CI integration
 
 Commit the tool versions and settings with the workflow. Run the two checks as
-separate steps after formatting, tests and generation. Copy the example for
+separate steps after formatting, tests, and generation. Copy the example for
 [GitHub Actions](docs/ci-integration.md#github-actions),
-[GitLab CI](docs/ci-integration.md#gitlab-ci) or
+[GitLab CI](docs/ci-integration.md#gitlab-ci), or
 [Azure Pipelines](docs/ci-integration.md#azure-pipelines).
 
 ## Commands
 
-| Command                              | Purpose                                                         |
-| ------------------------------------ | --------------------------------------------------------------- |
-| `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration. |
-| `mdrepo doctor [PATH]`               | Show the workspace, ignore backend, file scope and graph roots. |
-| `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                |
-| `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                          |
-| `mdrepo fix --dry-run`               | Preview diffs and list findings that need manual review.        |
-| `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                       |
-| `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                   |
-| `mdrepo graph --explain FILE`        | Show a shortest route and pages linking to this document.       |
-| `mdrepo rules [ID]`                  | List defaults or get a repair example and command for one ID.   |
-| `mdrepo rules [ID] --effective`      | Show configured severity and why a rule is disabled.            |
-| `mdrepo config`                      | Print the fully resolved configuration as JSON.                 |
+| Command                              | Purpose                                                          |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration.  |
+| `mdrepo doctor [PATH]`               | Show the workspace, ignore backend, file scope, and graph roots. |
+| `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                 |
+| `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                           |
+| `mdrepo fix --dry-run`               | Preview diffs and list findings that need manual review.         |
+| `mdrepo fix --diff`                  | Apply fixes and also print unified diffs.                        |
+| `mdrepo graph --graph-format FORMAT` | Render the graph as `text`, `json`, or `dot`.                    |
+| `mdrepo graph --explain FILE`        | Show a shortest route and pages linking to this document.        |
+| `mdrepo rules [ID]`                  | List defaults or get a repair example and command for one ID.    |
+| `mdrepo rules [ID] --effective`      | Show configured severity and why a rule is disabled.             |
+| `mdrepo config`                      | Print the fully resolved configuration as JSON.                  |
 
 Useful invocation overrides:
 
@@ -248,26 +248,26 @@ run in an unconfigured project and their severity. Selecting a rule leaves its
 feature settings unchanged.
 If a check stays quiet, try [`mdrepo rules --effective`](docs/rules.md#why-did-a-check-stay-quiet).
 
-| Rule                             | What it flags                                            | Default | Safe fix           |
-| -------------------------------- | -------------------------------------------------------- | ------- | ------------------ |
-| [`MDR001`](docs/rules.md#mdr001) | Backslashes in a local path                              | Error   | Yes                |
-| [`MDR002`](docs/rules.md#mdr002) | Absolute or home-relative paths, file URIs and `//` URLs | Error   | Root-relative only |
-| [`MDR003`](docs/rules.md#mdr003) | A path that leaves the repository                        | Error   | No                 |
-| [`MDR004`](docs/rules.md#mdr004) | A missing local file or directory                        | Off     | No                 |
-| [`MDR005`](docs/rules.md#mdr005) | Capitalization that differs from the path on disk        | Error   | Yes                |
-| [`MDR006`](docs/rules.md#mdr006) | An existing target that is ignored or excluded           | Error   | No                 |
-| [`MDR007`](docs/rules.md#mdr007) | A trailing slash on a link to an existing directory      | Error   | Yes                |
-| [`MDR100`](docs/rules.md#mdr100) | No eligible documentation entry point                    | Off     | No                 |
-| [`MDR101`](docs/rules.md#mdr101) | A page unreachable from any entry point                  | Off     | No                 |
-| [`MDR201`](docs/rules.md#mdr201) | An expired exception                                     | Warning | No                 |
-| [`MDR202`](docs/rules.md#mdr202) | An unused exception on a full check                      | Warning | No                 |
+| Rule                             | What it flags                                             | Default | Safe fix           |
+| -------------------------------- | --------------------------------------------------------- | ------- | ------------------ |
+| [`MDR001`](docs/rules.md#mdr001) | Backslashes in a local path                               | Error   | Yes                |
+| [`MDR002`](docs/rules.md#mdr002) | Absolute or home-relative paths, file URIs, and `//` URLs | Error   | Root-relative only |
+| [`MDR003`](docs/rules.md#mdr003) | A path that leaves the repository                         | Error   | No                 |
+| [`MDR004`](docs/rules.md#mdr004) | A missing local file or directory                         | Off     | No                 |
+| [`MDR005`](docs/rules.md#mdr005) | Capitalization that differs from the path on disk         | Error   | Yes                |
+| [`MDR006`](docs/rules.md#mdr006) | An existing target that is ignored or excluded            | Error   | No                 |
+| [`MDR007`](docs/rules.md#mdr007) | A trailing slash on a link to an existing directory       | Error   | Yes                |
+| [`MDR100`](docs/rules.md#mdr100) | No eligible documentation entry point                     | Off     | No                 |
+| [`MDR101`](docs/rules.md#mdr101) | A page unreachable from any entry point                   | Off     | No                 |
+| [`MDR201`](docs/rules.md#mdr201) | An expired exception                                      | Warning | No                 |
+| [`MDR202`](docs/rules.md#mdr202) | An unused exception on a full check                       | Warning | No                 |
 
 Rule IDs use the `MDR` namespace so they remain distinct from rumdl's `MD` rules.
 
 ## Deliberate boundaries
 
 `mdrepo` does not format Markdown, validate heading anchors, crawl external URLs, parse
-arbitrary raw HTML links or build documentation sites. It can run a version control
+arbitrary raw HTML links, or build documentation sites. It can run a version control
 client to check ignore rules and tracked files. The
 [built-in rule catalog](docs/design.md#extension-seam) is internal. There is no public
 plugin API.
@@ -286,7 +286,7 @@ For a downloaded wheel, pass its path to `python -m pip install`. To install fro
 source, run `python -m pip install .` in the mdrepo checkout.
 
 To contribute, create a Python 3.10+ environment, install the development
-dependencies and run the same checks as hosted CI.
+dependencies, and run the same checks as hosted CI.
 
 ```bash
 python3.10 -m venv .venv
@@ -318,7 +318,7 @@ uses real version control clients in disposable checkouts. It runs on Ubuntu for
 ## Documentation
 
 - [Quick start and two-file example](docs/quickstart.md)
-- [Specification, design and conformance](docs/sdc/README.md)
+- [Specification, design, and conformance](docs/sdc/README.md)
 - [Rule reference and troubleshooting](docs/rules.md)
 - [Responsibility boundary](docs/responsibility-boundary.md)
 - [Configuration reference](docs/configuration.md)
