@@ -61,7 +61,10 @@ def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[
             )
         for path in paths:
             relative = path.relative_to(root).as_posix()
-            if _pattern_reason(relative, include=include_spec, exclude=exclude_spec) is None:
+            if _pattern_reason(relative, include=include_spec, exclude=exclude_spec):
+                continue
+            # A directory entry can change after the walker has listed its name.
+            if not path.is_symlink() and path.is_file():
                 collected.append(path.resolve())
     except (GitIgnoreError, OSError) as error:
         raise FileDiscoveryError(

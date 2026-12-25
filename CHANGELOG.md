@@ -7,10 +7,12 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 - Keep indexed files eligible for discovery, orphan checks and link durability checks
   when Git is available, including files inside ignored directories.
-- Switched to `ignore-walk==0.0.3` for portable Git matching. The existing
-  `mdrepo.gitignore` imports and empty baseline exclusions are unchanged.
-  Direct construction of `GitIgnoreDecision` now requires `scheme` and
-  `discovery_complete`. Use `policy.explain(path)` to obtain a decision.
+- Replaced `gitignore-walk` with `ignore-walk==0.0.3`. The new dependency requires
+  Pydantic 2.10 or newer. Python 3.10 remains supported.
+- **Breaking change for direct callers of `GitIgnoreDecision`.** Construction now
+  requires the keywords `scheme` and `discovery_complete`. Use `policy.explain(path)`
+  for a [decision from Git rules](docs/gitignore.md#python-api). Existing
+  `mdrepo.gitignore` import paths and empty baseline exclusions are unchanged.
 - Added a two-file quick start to the package description and examples to CLI help.
   Running `mdrepo` without a command shows help on stderr and still exits with `2`.
 - Fixed `mdrepo graph --format json` and `graph --explain FILE --format json`

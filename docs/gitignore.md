@@ -1,7 +1,7 @@
 # Git-ignore integration
 
 `mdrepo` delegates Git-ignore parsing, matching, and safe traversal to
-[`ignore-walk`](https://github.com/sheepfling/ignore-walk).
+[`ignore-walk`](https://pypi.org/project/ignore-walk/), the successor to `gitignore-walk`.
 
 Discovery, the orphan graph and `MDR006` use portable rules. When a Git checkout has an
 index and Git is available, mdrepo also takes a snapshot with `git ls-files` for each
@@ -42,6 +42,11 @@ are `pathlib.Path` objects. `GitIgnoreWalker.policy` is a `GitIgnorePolicy`.
 exported as `ignore_walk.IgnoreDecision`, `ignore_walk.git.GitIgnoreError` and
 `ignore_walk.IgnoreWalkEntry`. Type annotations and exception handlers work through
 either public path.
+
+When upgrading, keep importing from `mdrepo.gitignore`. Prefer `policy.explain(path)`
+to obtain a decision. If you construct a `GitIgnoreDecision` directly, for example in
+a test, supply both new keyword arguments. Use `scheme="git"` for Git rules and set
+`discovery_complete` to indicate whether all applicable ignore sources were found.
 
 `GitIgnoreError` is a `RuntimeError`. Its `operation`, `path` and `source` attributes
 are strings when available and `None` otherwise. Use these fields to identify a
@@ -149,9 +154,9 @@ controls Markdown discovery when `respect-gitignore = true` (the default) and pr
 documents from creating orphan-graph noise. Set that option to `false` only when ignored Markdown
 must be inspected explicitly; durability checks still report links to ignored targets.
 
-Markdown discovery uses `GitIgnoreWalker.iter_files()` to visit regular files without
-following symlinks. It applies mdrepo's ordered `include` and `exclude` patterns separately
-from the Git-ignore policy.
+Markdown discovery uses `ignore_walk.IgnoreWalker.iter_files()` with the project policy
+to visit regular files without following symlinks. It applies mdrepo's ordered `include`
+and `exclude` patterns separately from the Git-ignore policy.
 
 The focused regression suite is in `tests/src/test_gitignore.py` and runs as part of the normal
 `python -m pytest` and `python -m mdrepo check .` validation flow.

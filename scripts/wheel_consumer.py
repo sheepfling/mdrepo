@@ -6,6 +6,9 @@ from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import ignore_walk
+import ignore_walk.git
+
 from mdrepo import __version__
 from mdrepo.gitignore import (
     GitIgnoreDecision,
@@ -22,6 +25,9 @@ def main() -> None:
 
     assert __version__ == version("mdrepo")
     assert files("mdrepo").joinpath("py.typed").is_file()
+    assert GitIgnoreDecision is ignore_walk.IgnoreDecision
+    assert GitIgnoreError is ignore_walk.git.GitIgnoreError
+    assert GitIgnoreWalkEntry is ignore_walk.IgnoreWalkEntry
     with TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         (root / ".git").mkdir()
@@ -32,6 +38,8 @@ def main() -> None:
         (root / ".gitignore").write_text("scratch.md\n", encoding="utf-8")
         policy = GitIgnorePolicy(root, initial_excludes=iter(["build/"]))
         decision: GitIgnoreDecision = policy.explain(ignored)
+        assert type(decision) is GitIgnoreDecision
+        assert decision.scheme == "git" and decision.discovery_complete
         assert decision.ignored and is_gitignored(root, ignored)
         results: tuple[bool, ...] = policy.is_ignored_many(["README.md", ignored])
         assert results == (False, True)

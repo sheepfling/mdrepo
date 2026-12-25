@@ -32,7 +32,9 @@ replace lists and scalars, and prepend the built-in exclusions to the final excl
 Preserve pattern order and repeats. Reject unknown keys and rule IDs.
 
 Discover regular, non-symlink Markdown files matching the [configured scope](../configuration.md).
-Skip Git-ignored sources by default. Explicit paths narrow the files diagnosed or edited.
+Skip Git-ignored sources by default. When Git can read the index, retain indexed files
+for discovery, graph membership and MDR006 even if an ignore rule matches them.
+Explicit mdrepo exclusions still apply. Explicit paths narrow the files diagnosed or edited.
 They cannot admit excluded files or shrink the graph used to determine reachability.
 Resolve relative document arguments from the working directory or explicit `--root`.
 Discovery must never redirect an explicit file to a namesake at the project root.
@@ -56,9 +58,10 @@ document and check the resolved path against the repository boundary.
 
 ### S3. Determine reachability
 
-Build a directed graph over all discovered, Git-unignored documents. Follow link uses,
-including references. Images and unused definitions add no edges. Try the document itself,
-then configured directory indexes, then enabled extensionless candidates in configured order.
+Build a directed graph over discovered documents eligible under the
+[Git-ignore policy](../gitignore.md). Follow link uses, including references.
+Images and unused definitions add no edges. Try the document itself, then configured
+directory indexes, then enabled extensionless candidates in configured order.
 
 Orphan checks default off. When enabled, walk from every eligible configured root.
 If none exists, report **MDR100** once and omit **MDR101**. Otherwise report **MDR101**
@@ -136,8 +139,9 @@ while supporting existing installations. Use Google-style public docstrings.
 
 The package exports `mdrepo.__version__`. Import Git-ignore operations directly from
 `mdrepo.gitignore`. It exports `GitIgnorePolicy`, `GitIgnoreWalker` and `is_gitignored`,
-and re-exports the exact `GitIgnoreDecision`, `GitIgnoreError` and `GitIgnoreWalkEntry`
-types from `ignore_walk` and `ignore_walk.git`. The [query and traversal contract](../gitignore.md)
+and re-exports `ignore_walk.IgnoreDecision` as `GitIgnoreDecision`,
+`ignore_walk.git.GitIgnoreError` as `GitIgnoreError` and `ignore_walk.IgnoreWalkEntry`
+as `GitIgnoreWalkEntry`. The [query and traversal contract](../gitignore.md)
 preserves named fields, entry unpacking and top-down directory pruning.
 
 Public modules declare supported names and intentional re-exports in a static,

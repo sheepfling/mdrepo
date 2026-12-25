@@ -70,7 +70,9 @@ def test_public_attributes_and_reexported_results() -> None:
 def test_gitignore_results_pass_through_without_reconstruction(tmp_path: Path) -> None:
     policy = gitignore.GitIgnorePolicy(tmp_path)
     walker = gitignore.GitIgnoreWalker(tmp_path, policy=policy)
-    decision = policy.explain("README.md")
+    decision = gitignore.GitIgnoreDecision(
+        path=tmp_path / "README.md", ignored=False, scheme="git", discovery_complete=True
+    )
     entry = ignore_walk.IgnoreWalkEntry(
         directory=tmp_path, dir_names=["docs"], file_names=["README.md"]
     )

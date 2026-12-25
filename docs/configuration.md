@@ -194,7 +194,7 @@ false by default. `check-case` enables portable exact-case checks.
 `check-missing-targets` enables `MDR004`. Leave it false in the normal rumdl pairing. Enable it only
 when mdrepo is intentionally being used without rumdl and the reduced standalone check is preferable
 to no target validation. `check-durable-targets` enables `MDR006`, which reports existing local
-targets matched by the portable Git-ignore policy or by mdrepo's `exclude` patterns. It is
+targets excluded by the [Git-ignore policy](gitignore.md) or by mdrepo's `exclude` patterns. It is
 enabled by default because an existing transient target is not a durable repository link. Use a
 narrow exception or explicitly disable it when generated or local-only targets are intentional.
 

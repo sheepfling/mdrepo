@@ -44,9 +44,9 @@ disabled by default and should stay disabled when rumdl `MD057` runs.
 3. Parse each document with `markdown-it-py`.
 4. Record direct destinations, `autolinks`, reference uses, and reference definitions separately.
 5. Resolve selected documents' policy destinations against the repository filesystem.
-6. Classify existing local targets against `.gitignore` and mdrepo exclusion policy.
-7. Build the durable document graph when orphan analysis or graph output is requested; Git-ignored
-   documents are omitted from its nodes and edges.
+6. Classify existing local targets against the [Git-ignore policy](gitignore.md) and mdrepo
+   exclusions. Use index membership when available to keep tracked files eligible.
+7. Build the graph of eligible documents when orphan analysis or graph output is requested.
 8. Run the fixed built-in rule registry.
 9. Apply structured exceptions and produce exception-health diagnostics.
 10. Render text, JSON, or GitHub Actions diagnostics.
@@ -206,8 +206,8 @@ The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers ver
 and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
 
 Inside mdrepo, use `from mdrepo._config import ApplicationConfig` and annotate parameters
-with `ApplicationConfig` directly. In the Git-ignore adapter, `ignore_walk.git.GitPortablePolicy`
-identifies the dependency's implementation alongside mdrepo's own `GitIgnorePolicy`.
+with `ApplicationConfig` directly. The Git-ignore adapter imports `GitPortablePolicy`
+from `ignore_walk.git` to implement mdrepo's own `GitIgnorePolicy`.
 Both choices follow the [import policy](python-engineering-policy.md#import-style-and-symbol-references).
 Only names listed in a public module's `__all__` are supported there.
 
