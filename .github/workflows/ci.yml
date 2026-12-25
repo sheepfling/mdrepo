@@ -27,7 +27,8 @@ jobs:
   native:
     name: Native workspace integration
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
+    # Darcs is available on the same image used by ignore-walk's native client matrix.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
