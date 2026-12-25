@@ -4,8 +4,10 @@ from collections.abc import Callable, Iterable, Iterator
 from os import PathLike
 from pathlib import Path
 
-import gitignore_walk
-from gitignore_walk import GitIgnoreDecision, GitIgnoreError, GitIgnoreWalkEntry
+from ignore_walk import IgnoreDecision as GitIgnoreDecision
+from ignore_walk import IgnoreWalkEntry as GitIgnoreWalkEntry
+from ignore_walk import IgnoreWalker
+from ignore_walk.git import GitIgnoreError, GitPortablePolicy
 
 __all__ = [
     "GitIgnoreDecision",
@@ -45,9 +47,7 @@ class GitIgnorePolicy:
             ValueError: The root is not a directory.
             GitIgnoreError: A baseline pattern cannot be parsed.
         """
-        self._backend = gitignore_walk.GitIgnorePolicy(
-            root, initial_excludes=tuple(initial_excludes)
-        )
+        self._backend = GitPortablePolicy(root, initial_excludes=initial_excludes)
         self.root = self._backend.root
 
     def is_ignored(self, target: str | PathLike[str]) -> bool:
@@ -98,10 +98,11 @@ class GitIgnoreWalker:
         """
         if policy is None:
             policy = GitIgnorePolicy(root, initial_excludes=initial_excludes)
+        elif Path(root).expanduser().resolve() != policy.root:
+            raise ValueError("Walker and policy must use the same root")
         self.policy = policy
         # Share the adapter's backend here without exposing it in the public contract.
-        self._walker = gitignore_walk.GitIgnoreWalker(
-            root,
+        self._walker = IgnoreWalker(
             policy=self.policy._backend,  # pyright: ignore[reportPrivateUsage]
         )
         self.root = self._walker.root

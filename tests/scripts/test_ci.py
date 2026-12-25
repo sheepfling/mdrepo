@@ -1,6 +1,7 @@
 """Contracts for the local CI runner and packaging validation script."""
 
 import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -47,6 +48,23 @@ def test_ci_runner_maps_unstartable_commands_to_failure(
     monkeypatch.setattr(ci.subprocess, "run", raise_os_error)
 
     assert ci.run_command(("missing-python", "-m", "pytest")) == 1
+
+
+def test_native_gate_is_separate_and_propagates_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[Sequence[str]] = []
+
+    def fail(command: Sequence[str]) -> int:
+        commands.append(command)
+        return 1
+
+    monkeypatch.setattr(ci, "run_command", fail)
+    assert ci.main(["--native"]) == 1
+    assert commands == [
+        (sys.executable, *PYTEST_COMMAND, "-v", "--tb=short", "tests/native/test_workspaces.py")
+    ]
+    with pytest.raises(SystemExit) as error:
+        ci.main(["--fix", "--native"])
+    assert error.value.code == 2
 
 
 def test_ci_runner_executes_every_command_until_failure(

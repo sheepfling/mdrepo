@@ -9,7 +9,13 @@
 `mdrepo` checks Markdown links against the files in your repository. It catches
 machine-local paths, incorrect capitalization and links into ignored directories.
 It can also find pages readers cannot reach from your README and flag stale exceptions.
-It runs offline and works alongside [rumdl][rumdl].
+It works offline by default and runs alongside [rumdl][rumdl].
+
+**Use your existing ignore rules.** With [ignore-walk](https://pypi.org/project/ignore-walk/),
+mdrepo detects Git, Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling
+and Jujutsu workspaces. When it can tell which files are tracked, a tracked guide
+stays in the scan even if it matches the same ignore rule as an untracked draft.
+Most checkouts need no setup. You can also [choose a backend](docs/workspaces.md).
 
 **Adding both tools to a repository?** Start with the [local setup](docs/adopting.md),
 then [test a clean clone](docs/ci-integration.md#reproduce-ci-locally) and
@@ -38,7 +44,16 @@ mdrepo doctor
 mdrepo check . --summary
 ```
 
-Check the project root and document count first. If a file is missing from the scan,
+Check the root, ignore policy and document count first. In a Git checkout with
+Git and its index available, look for these lines in the `doctor` output.
+
+```text
+Workspace root: /projects/example
+Ignore policy: git (git-hybrid, mode=auto)
+```
+
+If the [backend differs in CI](docs/workspaces.md#explain-a-fallback), compare
+the fallback reason on both machines. If a file is missing from the scan,
 run `mdrepo doctor path/to/file.md` to see why. To trace how readers can reach a page,
 run `mdrepo graph --explain path/to/file.md`. See the
 [troubleshooting examples](docs/rules.md#which-files-did-mdrepo-check).
@@ -98,7 +113,7 @@ MkDocs guidance, guarantees, and non-goals.
 | Portable destinations | Backslashes, local absolute paths, and disallowed root-relative paths    |
 | Repository boundaries | Local destinations that resolve outside the configured root              |
 | Exact path case       | Links that pass on case-insensitive filesystems and fail on Linux        |
-| Durable local targets | Existing links to Git-ignored or mdrepo-excluded files                   |
+| Durable local targets | Existing links to ignored or mdrepo-excluded files                       |
 | Rooted document graph | Pages disconnected from configured roots                                 |
 | Structured exceptions | Anonymous ignores, expired waivers, and stale policy debt                |
 | Conservative fixing   | Ambiguous edits, overlapping replacements, and changed CRLF line endings |
@@ -114,7 +129,8 @@ MkDocs navigation is the only discoverability policy.
 
 ## Configuration
 
-`mdrepo` searches upward for the nearest configured directory. There it loads
+`mdrepo` searches upward as far as the [workspace root](docs/configuration.md#workspace-ignore-policy).
+In the nearest configured directory it loads
 `[tool.mdrepo]` from `pyproject.toml`, then `mdrepo.toml`, then `.mdrepo.toml`.
 Run `mdrepo config` to see the root, effective settings and files in
 [load order](docs/configuration.md#configuration-files-and-precedence).
@@ -178,11 +194,10 @@ This repository is also a complete integration example: see its [`pyproject.toml
 for independent rumdl and mdrepo configuration, and the [CI integration guide](docs/ci-integration.md)
 for dependency, hook, and CI setup patterns.
 
-Discovery skips Markdown matched by the [portable Git-ignore policy](docs/gitignore.md)
-and common transient locations such as virtual environments, tool caches, `build/` and `dist/`. Use
-top-level `exclude` patterns for project-specific generated or legacy trees. Set
-`respect-gitignore = false` only when ignored Markdown should be inspected explicitly; those files
-remain outside the orphan graph, and links to them can still receive `MDR006`.
+Run mdrepo separately in [nested checkouts](docs/workspaces.md#check-a-nested-workspace).
+Virtual environments, tool caches, `build/` and `dist/` remain excluded. Use `exclude`
+for project-specific output. To inspect ignored Markdown, set `respect-gitignore = false`.
+Those files stay outside the orphan graph and links to them can still trigger `MDR006`.
 
 ## Recommended workflow with rumdl
 
@@ -214,7 +229,7 @@ separate steps after formatting, tests and generation. Copy the example for
 | Command                              | Purpose                                                         |
 | ------------------------------------ | --------------------------------------------------------------- |
 | `mdrepo init`                        | Create a starter mdrepo.toml without overwriting configuration. |
-| `mdrepo doctor [PATH]`               | Show configuration sources, file scope and eligible roots.      |
+| `mdrepo doctor [PATH]`               | Show the workspace, ignore backend, file scope and graph roots. |
 | `mdrepo check [PATH ...]`            | Check repository policy without modifying files.                |
 | `mdrepo fix [PATH ...]`              | Apply only source-verified safe fixes.                          |
 | `mdrepo fix --dry-run`               | Preview diffs and list findings that need manual review.        |
@@ -254,7 +269,7 @@ If a check stays quiet, try [`mdrepo rules --effective`](docs/rules.md#why-did-a
 | [`MDR003`](docs/rules.md#mdr003) | Local destination escapes the repository root                |                 No |
 | [`MDR004`](docs/rules.md#mdr004) | Standalone missing-target check, off by default              |                 No |
 | [`MDR005`](docs/rules.md#mdr005) | Path spelling differs from exact on-disk case                |                Yes |
-| [`MDR006`](docs/rules.md#mdr006) | Existing local target is Git-ignored or mdrepo-excluded      |                 No |
+| [`MDR006`](docs/rules.md#mdr006) | Existing local target is ignored or mdrepo-excluded          |                 No |
 | [`MDR007`](docs/rules.md#mdr007) | Existing local directory destination has a trailing slash    |                Yes |
 | [`MDR100`](docs/rules.md#mdr100) | No configured orphan-graph root exists                       |                 No |
 | [`MDR101`](docs/rules.md#mdr101) | Markdown document is unreachable from all roots              |                 No |
@@ -266,7 +281,8 @@ Rule IDs use the `MDR` namespace so they remain distinct from rumdl's `MD` rules
 ## Deliberate boundaries
 
 `mdrepo` does not format Markdown, validate heading anchors, crawl external URLs, parse
-arbitrary raw HTML links, build documentation sites, or invoke other tools. The
+arbitrary raw HTML links or build documentation sites. It can run a version control
+client to check ignore rules and tracked files. The
 [built-in rule catalog](docs/design.md#extension-seam) is internal. There is no public
 plugin API.
 
@@ -302,6 +318,10 @@ Hosted CI runs the supported operating-system and Python-version matrix defined 
 tests, isolated package validation, type checking, documentation checks, pre-commit validation,
 and an `mdrepo` self-check.
 
+For changes to workspace detection or ignore handling, also run
+`python -m scripts.ci --native`. This separate [integration suite](CONTRIBUTING.md#native-workspace-checks)
+uses real version control clients in disposable checkouts. It runs on Ubuntu for every PR.
+
 ## Documentation
 
 - [Quick start and two-file example](docs/quickstart.md)
@@ -309,7 +329,8 @@ and an `mdrepo` self-check.
 - [Rule reference and troubleshooting](docs/rules.md)
 - [Responsibility boundary](docs/responsibility-boundary.md)
 - [Configuration reference](docs/configuration.md)
-- [Git-ignore integration](docs/gitignore.md)
+- [Workspace detection and backend selection](docs/workspaces.md)
+- [Git-ignore semantics and Python API](docs/gitignore.md)
 - [Adopting rumdl and mdrepo](docs/adopting.md)
 - [CI integration](docs/ci-integration.md)
 - [Agent contribution guidance](AGENTS.md)

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mdrepo"
 dynamic = ["version"]
-description = "Repository-aware Markdown policy checks for portable links, reachable docs, and governed exceptions."
+description = "Check Markdown link portability, ignored targets and page reachability across nine version control systems."
 readme = "docs/quickstart.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -19,6 +19,8 @@ keywords = [
     "docs-as-code",
     "repository-policy",
     "link-checker",
+    "ignore-walk",
+    "version-control",
     "pre-commit",
     "static-analysis",
 ]
@@ -36,9 +38,9 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 dependencies = [
+    "ignore-walk==0.0.3",
     "markdown-it-py>=3.0,<5.0",
-    "gitignore-walk==0.0.1",
-    "pydantic>=2.8,<3.0",
+    "pydantic>=2.10,<3.0",
     "tomli>=2.0.1; python_version < '3.11'",
     "typing-extensions>=4.6.1; python_version < '3.11'",
 ]

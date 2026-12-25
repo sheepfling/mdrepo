@@ -1,17 +1,20 @@
 """Git-ignore hierarchy and durable-target policy coverage."""
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
-from gitignore_walk import matches_gitignore, parse_gitignore
+from ignore_walk.git import matches_gitignore, parse_gitignore
 
 from mdrepo._cli import main
 from mdrepo._config import ApplicationConfig
 from mdrepo._durability import TargetDurabilityPolicy
 from mdrepo._exceptions import apply_exceptions
 from mdrepo._files import collect_project_markdown
+from mdrepo._graph import eligible_paths
 from mdrepo._models import Diagnostic, RuleId, Severity
+from mdrepo._workspace import ProjectIgnore
 from mdrepo.gitignore import (
     GitIgnoreDecision,
     GitIgnoreError,
@@ -38,10 +41,11 @@ def test_durability_factory_preserves_subclass_and_accepts_one_pass_patterns(
 
     page = repository.markdown("draft.md", "# Draft")
     policy: Policy = Policy.from_repository(
-        root=repository.root, exclude_patterns=iter(["draft.md"])
+        ignore=repository.ignore,
+        exclude_patterns=iter(["draft.md"]),
     )
     assert type(policy) is Policy
-    assert policy.classify(page).mdrepo_excluded
+    assert policy.classify([page])[page].mdrepo_excluded
 
 
 @pytest.mark.parametrize(
@@ -62,11 +66,11 @@ def test_durability_policy_matches_gitignore_pattern_forms(
     repository.write_text(".gitignore", f"{pattern}\n")
     target = repository.write_text(relative, "target\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is True
+    assert policy.classify([target])[target].ignored is True
 
 
 def test_is_gitignored_is_a_pathlike_programmatic_endpoint(
@@ -116,14 +120,15 @@ def test_durability_policy_honors_gitignore_and_mdrepo_overrides(
     drop = repository.write_text("docs/drop.md", "# Drop\n")
     artifact = repository.write_text("artifacts/keep.txt", "artifact\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=("artifacts/**", "!artifacts/keep.txt"),
     )
 
-    assert policy.classify(readme).excluded is False
-    assert policy.classify(keep).excluded is False
-    assert policy.classify(drop).gitignored is True
-    assert policy.classify(artifact).mdrepo_excluded is False
+    decisions = policy.classify([readme, keep, drop, artifact])
+    assert decisions[readme].excluded is False
+    assert decisions[keep].excluded is False
+    assert decisions[drop].ignored is True
+    assert decisions[artifact].mdrepo_excluded is False
 
 
 def test_directory_only_pattern_does_not_ignore_regular_file(
@@ -132,11 +137,11 @@ def test_directory_only_pattern_does_not_ignore_regular_file(
     repository.write_text(".gitignore", "build/\n")
     target = repository.write_text("build", "regular file\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is False
+    assert policy.classify([target])[target].ignored is False
 
 
 def test_directory_only_pattern_matches_descendant_files() -> None:
@@ -153,11 +158,11 @@ def test_gitignore_cannot_reinclude_descendant_without_reincluding_parent(
     repository.write_text(".gitignore", "ignored/\n!ignored/keep.md\n")
     target = repository.write_text("ignored/keep.md", "target\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is True
+    assert policy.classify([target])[target].ignored is True
 
 
 def test_gitignore_can_reinclude_parent_before_descendant(
@@ -169,11 +174,11 @@ def test_gitignore_can_reinclude_parent_before_descendant(
     )
     target = repository.write_text("ignored/keep.md", "target\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is False
+    assert policy.classify([target])[target].ignored is False
 
 
 def test_nested_gitignore_is_applied_to_target(
@@ -182,11 +187,11 @@ def test_nested_gitignore_is_applied_to_target(
     repository.write_text("docs/.gitignore", "drafts/\n")
     target = repository.write_text("docs/drafts/guide.md", "target\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is True
+    assert policy.classify([target])[target].ignored is True
 
 
 def test_nested_gitignore_can_override_a_root_rule(
@@ -286,13 +291,16 @@ def test_gitignore_engine_explains_matching_source_and_line(
 
     decision = engine.explain(target)
 
-    assert decision == GitIgnoreDecision(
-        path=target.resolve(),
-        ignored=True,
-        source=f"repository .gitignore {repository.root / '.gitignore'}",
-        pattern="ignored/",
-        line=3,
+    assert isinstance(decision, GitIgnoreDecision)
+    assert decision.path == target.resolve()
+    assert decision.scheme == "git"
+    assert decision.discovery_complete
+    assert decision.ignored
+    assert decision.source is not None and decision.source.endswith(
+        str(repository.root / ".gitignore")
     )
+    assert decision.pattern == "ignored/"
+    assert decision.line == 3
 
 
 def test_gitignore_engine_explains_initial_exclusions_and_unmatched_paths(
@@ -302,14 +310,16 @@ def test_gitignore_engine_explains_initial_exclusions_and_unmatched_paths(
     generated = repository.write_text("generated/guide.md", "generated\n")
     engine = GitIgnorePolicy(repository.root, initial_excludes=("generated/**",))
 
-    assert engine.explain(generated) == GitIgnoreDecision(
-        path=generated.resolve(),
-        ignored=True,
-        source="initial Git-ignore exclusions",
-        pattern="generated/**",
-        line=1,
-    )
-    assert engine.explain(kept) == GitIgnoreDecision(path=kept.resolve(), ignored=False)
+    excluded = engine.explain(generated)
+    assert excluded.path == generated.resolve()
+    assert excluded.ignored
+    assert excluded.source == "initial Git-ignore exclusions"
+    assert excluded.pattern == "generated/**"
+    assert excluded.line == 1
+    included = engine.explain(kept)
+    assert included.path == kept.resolve()
+    assert not included.ignored
+    assert included.source is included.pattern is included.line is None
 
 
 def test_gitignore_engine_explains_parent_ignore_when_descendant_is_not_reincluded(
@@ -462,11 +472,11 @@ def test_durability_handles_spaces_newlines_and_long_names(
     )
     targets = [repository.write_text(relative, "target\n") for relative in relative_paths]
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert all(policy.classify(target).gitignored for target in targets)
+    assert all(result.ignored for result in policy.classify(targets).values())
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows filenames cannot contain newlines")
@@ -474,11 +484,11 @@ def test_durability_handles_newline_names(repository: RepositoryBuilder) -> None
     repository.write_text(".gitignore", "ignored/\n")
     target = repository.write_text("ignored/with\nnewline.md", "target\n")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is True
+    assert policy.classify([target])[target].ignored is True
 
 
 def test_repeated_classification_uses_current_gitignore_contents(
@@ -488,15 +498,15 @@ def test_repeated_classification_uses_current_gitignore_contents(
     target = repository.write_text("scratch/guide.md", "target\n")
     ignore.write_text("scratch/\n", encoding="utf-8")
     policy = TargetDurabilityPolicy.from_repository(
-        root=repository.root,
+        ignore=repository.ignore,
         exclude_patterns=(),
     )
 
-    assert policy.classify(target).gitignored is True
+    assert policy.classify([target])[target].ignored is True
 
     ignore.write_text("other-directory/\n", encoding="utf-8")
 
-    assert policy.classify(target).gitignored is False
+    assert policy.classify([target])[target].ignored is False
 
 
 def test_durability_policy_does_not_require_git_executable(
@@ -645,3 +655,46 @@ def test_bottom_up_walk_prunes_ignored_subtrees(repository: RepositoryBuilder) -
     assert all(not row.directory.is_relative_to(repository.root / "ignored") for row in entries)
     assert kept in tuple(walker.iter_files(topdown=False, ignored=False))
     assert not tuple(walker.iter_files("ignored", ignored=False))
+
+
+def test_walker_rejects_a_policy_for_another_root(tmp_path: Path) -> None:
+    child = tmp_path / "child"
+    child.mkdir()
+    with pytest.raises(ValueError):
+        GitIgnoreWalker(child, policy=GitIgnorePolicy(tmp_path))
+
+
+def test_tracked_ignored_file_remains_discoverable_and_durable(
+    git_repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tmp_path = git_repository.root
+    (tmp_path / "manuals").mkdir()
+    guide = tmp_path / "manuals" / "guide.md"
+    guide.write_text("# Guide\n", encoding="utf-8")
+    subprocess.run(["git", "add", "manuals/guide.md"], check=True)
+    scratch = tmp_path / "manuals" / "scratch.md"
+    scratch.write_text("# Scratch\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("manuals/\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("[Guide](manuals/guide.md)\n", encoding="utf-8")
+    assert is_gitignored(tmp_path, guide)
+    files = collect_project_markdown(root=tmp_path, config=ApplicationConfig())
+    assert guide in files and scratch not in files
+    ignore = ProjectIgnore.select(tmp_path, ApplicationConfig().ignore)
+    assert eligible_paths(ignore=ignore, paths=[guide, scratch]) == {guide}
+    assert main(["check", "."]) == 0
+    capsys.readouterr()
+    excluded = TargetDurabilityPolicy.from_repository(
+        ignore=ignore, exclude_patterns=["manuals/**"]
+    )
+    assert excluded.classify([guide])[guide].mdrepo_excluded
+    config = ApplicationConfig.model_validate({"exclude": ["manuals/**"]})
+    assert guide not in collect_project_markdown(root=tmp_path, config=config)
+    subprocess.run(["git", "rm", "--cached", "--quiet", "manuals/guide.md"], check=True)
+    assert main(["check", "."]) == 1
+    assert "MDR006" in capsys.readouterr().out
+
+    subprocess.run(["git", "add", "-f", "manuals/guide.md"], check=True)
+    monkeypatch.setenv("PATH", "")
+    assert guide not in collect_project_markdown(root=tmp_path, config=ApplicationConfig())

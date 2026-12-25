@@ -2,62 +2,66 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
 from mdrepo._compat import Self
-from mdrepo.gitignore import GitIgnorePolicy
+from mdrepo._workspace import ProjectIgnore
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _TargetDurability:
     """Ignore and mdrepo policies that exclude one existing local target."""
 
-    gitignored: bool
+    ignored: bool
     mdrepo_excluded: bool
 
     @property
     def excluded(self) -> bool:
         """Return whether the target is excluded by any repository policy."""
 
-        return self.gitignored or self.mdrepo_excluded
+        return self.ignored or self.mdrepo_excluded
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TargetDurabilityPolicy:
-    """Classify existing targets against portable ignore and mdrepo policies."""
+    """Classify existing targets against workspace ignore and mdrepo policies."""
 
-    root: Path
+    ignore: ProjectIgnore
     mdrepo_exclude: GitIgnoreSpec
-    gitignore: GitIgnorePolicy
 
     @classmethod
     def from_repository(
         cls,
         *,
-        root: Path,
+        ignore: ProjectIgnore,
         exclude_patterns: Iterable[str],
     ) -> Self:
         """Load mdrepo exclusions for one repository."""
 
         return cls(
-            root=root,
+            ignore=ignore,
             mdrepo_exclude=parse_gitignore(exclude_patterns, source="mdrepo exclude policy"),
-            gitignore=GitIgnorePolicy(root),
         )
 
-    def classify(self, target: Path) -> _TargetDurability:
-        """Return the exclusion status for one existing repository target."""
+    def classify(self, targets: Collection[Path]) -> dict[Path, _TargetDurability]:
+        """Read membership once per batch, without applying parent rules to child checkouts."""
 
-        relative = target.relative_to(self.root).as_posix()
-        return _TargetDurability(
-            gitignored=self.gitignore.is_ignored(target),
-            mdrepo_excluded=matches_gitignore(
-                self.mdrepo_exclude,
-                relative,
-                is_directory=target.is_dir(),
-            ),
-        )
+        local = (path for path in targets if not self.ignore.in_child_workspace(path))
+        ignored = {
+            item.path for item in self.ignore.policy.iter_explain(local) if item.ignored_for_walk
+        }
+        return {
+            path: _TargetDurability(
+                ignored=path in ignored,
+                mdrepo_excluded=matches_gitignore(
+                    self.mdrepo_exclude,
+                    path.relative_to(self.ignore.policy.root).as_posix(),
+                    is_directory=path.is_dir(),
+                ),
+            )
+            for path in targets
+        }

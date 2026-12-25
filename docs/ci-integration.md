@@ -5,6 +5,7 @@ and on a runner. Start with [one-time repository setup](adopting.md) if you
 haven't configured the tools yet.
 
 - [Test a clean checkout locally](#reproduce-ci-locally)
+- [Choose a workspace policy for CI](#choose-a-workspace-policy-for-ci)
 - [GitHub Actions](#github-actions) · [GitLab CI](#gitlab-ci) · [Azure Pipelines](#azure-pipelines)
 - [Local pre-commit hooks](#pre-commit-integration) · [Different results in CI](#different-results-in-ci)
 
@@ -48,6 +49,26 @@ in place of the two virtual environment lines. For a hosted failure, compare
 `git rev-parse HEAD` with the runner's revision. Fetch and check out that exact
 revision before installing if it differs, including a pull request's test merge
 when applicable. A clean clone still uses your local OS and Git settings.
+
+## Choose a workspace policy for CI
+
+The [example pin](adopting.md#2-install-both-tools) predates automatic workspace
+detection. On builds with this feature, run `python -m mdrepo doctor --format json`
+in both checkouts. Compare the [backend and fallback reason](workspaces.md#explain-a-fallback).
+
+**Full checkout.** Keep the version control metadata and put the
+[matching client](configuration.md#workspace-ignore-policy) on the runner's `PATH`.
+To fail the job if tracking information is unavailable, use the
+[shared policy](workspaces.md#save-a-policy-for-the-team) or change just the
+mdrepo check step.
+
+```bash
+python -m mdrepo check . --set 'ignore={mode="auto",membership="require-membership"}'
+```
+
+**Source export or runner without a client.** Use portable rules in both places
+if losing tracked-file information is acceptable. For a non-Git export without
+checkout markers, [name the scheme explicitly](workspaces.md#choose-a-specific-version-control-system).
 
 ## GitHub Actions
 
@@ -158,9 +179,10 @@ python -m mdrepo config
   missing submodule or a skipped generation step. A case-sensitive runner can
   expose a spelling mismatch hidden by a local filesystem.
 - **Different pages are checked.** Verify the job's working directory, both tools'
-  exclusions and [Git ignores](gitignore.md), including machine-specific excludes.
-  On builds that list `doctor` in `mdrepo --help`, run `mdrepo doctor path/to/page.md`
-  for the page in question.
+  exclusions and any machine-specific ignores. On builds with
+  [workspace detection](configuration.md#workspace-ignore-policy), compare the root,
+  backend and fallback reason from `mdrepo doctor path/to/page.md` in both environments.
+  Check out each nested project and run its checks from its own root.
 - **A command is missing.** Check the install log and active environment. Use
   `rumdl` from that environment and the same `python` for pip and mdrepo.
 
@@ -279,11 +301,9 @@ enabled = true
 roots = ["README.md", "docs/index.md"]
 ```
 
-Markdown discovery respects the [portable Git-ignore policy](gitignore.md) by default in addition to
-`include` and `exclude`. Set `respect-gitignore = false` only when generated, scratch, vendor, or
-legacy Markdown must be inspected explicitly. With durable-target checking enabled, `MDR006` applies
-the same policy, including conventional global ignores and repository `info/exclude`, to existing
-linked targets. When orphan analysis is enabled, Git-ignored Markdown documents are omitted from the
-graph so they cannot create reachability or orphan noise. Explicit file and directory selections
-remain constrained by the resolved `include`/`exclude` policy. Symlinks are not admitted to the
-discovered document set.
+Discovery applies [workspace ignore rules](workspaces.md) alongside `include` and
+`exclude`. In Git, check [global ignores and repository excludes](gitignore.md#semantics)
+when results vary across machines. Set `respect-gitignore = false` to inspect ignored
+sources. They stay outside the graph and links to them can still trigger
+[MDR006](rules.md#mdr006). Explicit paths still respect `include` and `exclude`.
+Symlinks stay outside the document set.

@@ -21,7 +21,7 @@ def _root_reason(configured: str, *, loaded: LoadedConfig, eligible: Container[P
     if not path.is_file():
         return "expected a document file"
     if path not in eligible:
-        return exclusion_reason(path=path, root=loaded.root, config=loaded.model)
+        return exclusion_reason(path=path, config=loaded.model, ignore=loaded.ignore)
     return None
 
 
@@ -31,12 +31,13 @@ def write_doctor(*, loaded: LoadedConfig, requested: str | None, stream: TextWri
     root = loaded.root
     config = loaded.model
     path = root if requested is None else resolve_input(root=root, raw_path=requested)
-    project = collect_project_markdown(root=root, config=config)
-    eligible = eligible_paths(root=root, paths=project)
+    ignore = loaded.ignore
+    project = collect_project_markdown(root=root, config=config, ignore=ignore)
+    eligible = eligible_paths(ignore=ignore, paths=project)
     selected = sum(doc.is_relative_to(path) for doc in project)
     reason = None
     if path.is_file() and path not in eligible:
-        reason = exclusion_reason(path=path, root=loaded.root, config=loaded.model)
+        reason = exclusion_reason(path=path, config=loaded.model, ignore=loaded.ignore)
     relative = path.relative_to(root).as_posix()
     roots = {
         entry: _root_reason(entry, loaded=loaded, eligible=eligible)
@@ -64,6 +65,13 @@ def write_doctor(*, loaded: LoadedConfig, requested: str | None, stream: TextWri
                 "include": config.include,
                 "exclude": config.exclude,
                 "respect_gitignore": config.respect_gitignore,
+                "ignore": {
+                    "mode": config.ignore.mode,
+                    "scheme": ignore.policy.scheme,
+                    "backend": ignore.backend,
+                    "workspace_root": str(ignore.workspace_root) if ignore.workspace_root else None,
+                    "fallback_reason": ignore.fallback_reason,
+                },
             },
             stream,
             indent=2,
@@ -73,6 +81,13 @@ def write_doctor(*, loaded: LoadedConfig, requested: str | None, stream: TextWri
         return
 
     stream.write(f"Project root: {escape_text(str(root))}\n")
+    workspace = escape_text(str(ignore.workspace_root)) if ignore.workspace_root else "none"
+    stream.write(f"Workspace root: {workspace}\n")
+    stream.write(
+        f"Ignore policy: {ignore.policy.scheme} ({ignore.backend}, mode={config.ignore.mode})\n"
+    )
+    if ignore.fallback_reason:
+        stream.write(f"Ignore fallback: {ignore.fallback_reason}\n")
     if sources:
         stream.write("Configuration in load order:\n")
         for source in sources:
@@ -88,7 +103,7 @@ def write_doctor(*, loaded: LoadedConfig, requested: str | None, stream: TextWri
         label = "Selected but excluded from graph" if selected else "Excluded from discovery"
         stream.write(f"{label}: {escape_text(reason)}\n")
     elif not selected:
-        stream.write("No documents selected. Review include, exclude and Git ignores.\n")
+        stream.write("No documents selected. Review include, exclude and workspace ignores.\n")
     stream.write(f"Graph: {len(eligible)} eligible across the repository\n")
     for entry, problem in roots.items():
         stream.write(

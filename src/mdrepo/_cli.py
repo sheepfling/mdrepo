@@ -12,6 +12,8 @@ from itertools import chain
 from pathlib import Path
 from typing import Literal, TypeAlias, TypedDict, get_args
 
+from ignore_walk import IgnoreError
+
 from mdrepo import __version__
 from mdrepo._config import (
     ApplicationConfig,
@@ -28,7 +30,6 @@ from mdrepo._inspection import write_doctor, write_route
 from mdrepo._models import OutputFormat, RuleId, Severity
 from mdrepo._reporting import TextWriter, escape_text, should_fail, write_diagnostics
 from mdrepo._rules import RULE_METADATA, configured_severity, disabled_reason
-from mdrepo.gitignore import GitIgnoreError
 
 _GraphFormat: TypeAlias = Literal["text", "json", "dot"]
 
@@ -37,6 +38,7 @@ class _Arguments(argparse.Namespace):
     """Keep shared defaults on the final namespace so subparsers preserve global options."""
 
     root: Path | None = None
+    allow_vcs_network: bool = False
     config: list[Path] | None = None
     set: list[str] | None = None
     format: str | None = None
@@ -78,7 +80,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _init(namespace=namespace, stdout=sys.stdout)
         loaded = _load_for_namespace(namespace)
         return _dispatch(namespace=namespace, loaded=loaded, stdout=sys.stdout, stderr=sys.stderr)
-    except FileDiscoveryError as error:
+    except (FileDiscoveryError, IgnoreError) as error:
         print(f"mdrepo: error: {escape_text(str(error))}", file=sys.stderr)
         return 2
     except (
@@ -86,7 +88,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         ConfigurationError,
         EngineError,
         FixError,
-        GitIgnoreError,
     ) as error:
         print(f"mdrepo: error: {error}", file=sys.stderr)
         return 2
@@ -98,6 +99,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--root",
         type=Path,
         help="Set the project root and resolve relative document paths from it.",
+    )
+    common.add_argument(
+        "--allow-vcs-network",
+        action="store_true",
+        help="Allow connected Perforce queries for this invocation (off by default).",
     )
     common.add_argument(
         "--config",
@@ -133,12 +139,15 @@ def _build_parser() -> argparse.ArgumentParser:
         action="extend",
         type=rule_tokens,
         metavar="RULES",
-        help="Ignore comma-separated rule IDs. Repeat to extend the ignore set.",
+        help="Skip rule IDs (comma-separated or repeated). Use --set for workspace ignore rules.",
     )
 
     parser = argparse.ArgumentParser(
         prog="mdrepo",
-        description="Check Markdown links and page reachability across a repository.",
+        description=(
+            "Check Markdown links and page reachability across a repository.\n"
+            "Automatically detect the workspace and apply its ignore rules with ignore-walk."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Try these read-only commands from your project root\n"
@@ -180,12 +189,19 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser(
         "doctor",
         parents=[common],
-        help="Inspect configuration, discovery and graph roots without reading Markdown.",
+        help="Show the workspace, ignore backend, file scope and graph roots.",
+        description=(
+            "See which workspace and ignore backend mdrepo uses, why it fell back\n"
+            "and which pages it selects, without reading Markdown."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Inspect one file or review all settings\n"
+            "Inspect a file, the active backend or the configured settings\n"
             "  mdrepo doctor docs/guide.md\n"
-            "  mdrepo config"
+            "  mdrepo doctor --format json\n"
+            "  mdrepo config\n\n"
+            "Try portable rules without running a version control client\n"
+            """  mdrepo doctor --set 'ignore={mode="auto",execution="portable"}'"""
         ),
     )
     doctor.add_argument(
@@ -312,7 +328,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print resolved configuration as JSON.",
         description="Show the root, source files and effective settings as JSON.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="Try a setting without editing a file\n  mdrepo config --set orphans.enabled=true",
+        epilog=(
+            "Try a setting without editing a file\n"
+            "  mdrepo config --set orphans.enabled=true\n\n"
+            "Run mdrepo doctor to see which ignore backend the workspace selects."
+        ),
     )
     return parser
 
@@ -334,6 +354,7 @@ def _load_for_namespace(namespace: _Arguments) -> LoadedConfig:
         root_override=namespace.root,
         config_paths=namespace.config or (),
         overrides=overrides,
+        allow_vcs_network=namespace.allow_vcs_network,
     )
 
 
@@ -584,7 +605,7 @@ def _show_graph(
         raise _CliError("unable to construct the document graph")
     if target is not None:
         if target not in result.graph.eligible:
-            reason = exclusion_reason(path=target, root=loaded.root, config=loaded.model)
+            reason = exclusion_reason(path=target, config=loaded.model, ignore=loaded.ignore)
             raise _CliError(f"document is outside the graph: {escape_text(reason)}")
         write_route(
             graph=result.graph,

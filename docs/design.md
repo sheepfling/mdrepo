@@ -44,20 +44,24 @@ disabled by default and should stay disabled when rumdl `MD057` runs.
 3. Parse each document with `markdown-it-py`.
 4. Record direct destinations, `autolinks`, reference uses, and reference definitions separately.
 5. Resolve selected documents' policy destinations against the repository filesystem.
-6. Classify existing local targets against `.gitignore` and mdrepo exclusion policy.
-7. Build the durable document graph when orphan analysis or graph output is requested; Git-ignored
-   documents are omitted from its nodes and edges.
+6. Batch existing local targets by path for the selected workspace policy and mdrepo
+   exclusions. Retain each link occurrence for diagnostics.
+7. Build the graph of eligible documents when orphan analysis or graph output is requested.
 8. Run the fixed built-in rule registry.
 9. Apply structured exceptions and produce exception-health diagnostics.
 10. Render text, JSON, or GitHub Actions diagnostics.
 
-No network request or subprocess invocation of another checker occurs in this flow.
+mdrepo runs no other Markdown checker. Connected Perforce queries require explicit
+permission on the command line.
 
 ## Module dependencies
 
 - `_compat` isolates interpreter differences. `_models` owns shared domain records,
   `_overrides` handles TOML overrides and `_config` builds validated models. Keep these
   contracts and package metadata independent of the code that consumes them.
+- `_workspace` uses `ignore_walk` discovery and the public `PolicyConfig` schema.
+  The first scan binds one policy per command. Configuration inspection and rule
+  lookup do not start version control clients.
 - `_engine` coordinates discovery, parsing, resolution, graph analysis, rules and
   exceptions. The public `gitignore` adapter can be used independently of the engine.
 - `__main__` invokes `_cli`. The CLI coordinates the engine, fixes, `_inspection` and
@@ -74,8 +78,8 @@ Use eager module imports here. No current feature requires deferred loading.
 ## Environment and shared state
 
 The CLI resolves [project settings](configuration.md) from defaults, TOML and command-line
-options. It has no environment override layer. The Git-ignore backend owns discovery of
-user-level Git exclusions.
+options. It has no environment override layer. The selected backend discovers any user-level
+exclusions. Only the CLI can grant network permission to the walker.
 
 Development commands share [tool environment declarations](../scripts/_environment.py).
 This module uses only the standard library so the CI matrix can start before installation.
@@ -206,12 +210,12 @@ The [Python API contract](sdc/README.md#s7-python-api-and-visibility) covers ver
 and the [Git-ignore API](gitignore.md). Only `mdrepo.gitignore` is a public submodule.
 
 Inside mdrepo, use `from mdrepo._config import ApplicationConfig` and annotate parameters
-with `ApplicationConfig` directly. In the Git-ignore adapter, `gitignore_walk.GitIgnorePolicy`
-identifies the dependency's implementation alongside mdrepo's own `GitIgnorePolicy`.
+with `ApplicationConfig` directly. The Git-ignore adapter imports `GitPortablePolicy`
+from `ignore_walk.git` to implement mdrepo's own `GitIgnorePolicy`.
 Both choices follow the [import policy](python-engineering-policy.md#import-style-and-symbol-references).
 Only names listed in a public module's `__all__` are supported there.
 
-`gitignore_walk` owns the decision, error and walk entry classes. Re-exporting them
+`ignore_walk` owns the decision, error and walk entry classes. Re-exporting them
 preserves type identity, exception handling and the live directory list used for pruning.
 mdrepo owns the empty baseline exclusions, tuple batch results, `ignored` selector and
 rejection of `follow_links=True`. Those established contracts require the policy and

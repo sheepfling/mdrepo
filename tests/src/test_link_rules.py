@@ -7,6 +7,24 @@ import pytest
 from mdrepo._cli import main
 
 
+def test_repeated_links_keep_distinct_positions_and_original_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/guide.md").write_bytes(b"# Guide\r\n")
+    path = tmp_path / "README.md"
+    original = b"[First](docs\\guide.md)\r\n[Again](docs\\guide.md)\nEnd.\r\n"
+    path.write_bytes(original)
+
+    assert main(["check", "."]) == 1
+    output = capsys.readouterr().out
+    assert "README.md:1:9: error MDR001" in output
+    assert "README.md:2:9: error MDR001" in output
+    assert main(["fix", "."]) == 0
+    assert path.read_bytes() == original.replace(b"docs\\guide.md", b"docs/guide.md")
+
+
 def test_backslash_and_case_are_combined_into_one_safe_edit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -11,7 +11,7 @@ from pathlib import Path
 from mdrepo._config import ApplicationConfig
 from mdrepo._models import Document, LinkKind, LinkOccurrence
 from mdrepo._resolution import canonicalize_case, resolve_graph_document, resolve_local_target
-from mdrepo.gitignore import GitIgnorePolicy
+from mdrepo._workspace import ProjectIgnore
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,11 +43,11 @@ class DocumentGraph:
         return route
 
 
-def eligible_paths(*, root: Path, paths: Collection[Path]) -> frozenset[Path]:
+def eligible_paths(*, ignore: ProjectIgnore, paths: Collection[Path]) -> frozenset[Path]:
     """Keep ignored files out of the graph even if discovery includes them."""
 
-    ignored = GitIgnorePolicy(root).is_ignored_many(paths)
-    return frozenset(path for path, skip in zip(paths, ignored, strict=True) if not skip)
+    decisions = ignore.policy.iter_explain(paths)
+    return frozenset(decision.path for decision in decisions if not decision.ignored_for_walk)
 
 
 def build_document_graph(
@@ -55,10 +55,11 @@ def build_document_graph(
     root: Path,
     documents: Mapping[Path, Document],
     config: ApplicationConfig,
+    ignore: ProjectIgnore,
 ) -> DocumentGraph:
     """Build local Markdown-link edges, then walk configured roots."""
 
-    eligible = eligible_paths(root=root, paths=documents)
+    eligible = eligible_paths(ignore=ignore, paths=documents)
     eligible_documents = {path: doc for path, doc in documents.items() if path in eligible}
     mutable_edges: dict[Path, set[Path]] = {path: set() for path in eligible_documents}
     for document in eligible_documents.values():

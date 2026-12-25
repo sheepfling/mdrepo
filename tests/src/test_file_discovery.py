@@ -4,8 +4,10 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 import pytest
+from ignore_walk import IgnoreWalkEntry, IgnoreWalker
 
 from mdrepo._config import ApplicationConfig
 from mdrepo._files import (
@@ -165,10 +167,21 @@ def test_project_discovery_ignores_non_regular_files(repository: RepositoryBuild
 
 
 def test_project_discovery_requires_regular_file(
+    repository: RepositoryBuilder,
+) -> None:
+    """Skip a candidate replaced by a directory since the walker's scan."""
+    candidate = repository.path("page.md")
+    candidate.mkdir()
+    entry = IgnoreWalkEntry(directory=repository.root, dir_names=[], file_names=[candidate.name])
+    with patch.object(IgnoreWalker, "walk", return_value=iter([entry])):
+        assert collect_project_markdown(root=repository.root, config=ApplicationConfig()) == ()
+
+
+def test_explicit_input_requires_regular_file(
     monkeypatch: pytest.MonkeyPatch,
     repository: RepositoryBuilder,
 ) -> None:
-    """A matching candidate reported as non-regular must be ignored."""
+    """Reject a non-regular explicit input even on systems without named pipes."""
 
     candidate = repository.write_text("pipe.py", "would block if opened\n")
     original_is_file = Path.is_file
@@ -179,9 +192,6 @@ def test_project_discovery_requires_regular_file(
         return original_is_file(path)
 
     monkeypatch.setattr(Path, "is_file", pretend_non_regular)
-    config = ApplicationConfig.model_validate({"include": ["*.py"]})
-
-    assert collect_project_markdown(root=repository.root, config=config) == ()
     with pytest.raises(FileDiscoveryError, match="regular file or directory"):
         resolve_input(root=repository.root, raw_path=candidate.name)
 
@@ -193,10 +203,10 @@ def test_project_discovery_reports_filesystem_inspection_errors(
     candidate = repository.markdown("docs/guide.md", "# Guide\n")
     original_stat = Path.stat
 
-    def failing_stat(path: Path, *args: object, **kwargs: object) -> object:
+    def failing_stat(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
         if path == candidate:
             raise OSError("path is too long")
-        return original_stat(path, *args, **kwargs)
+        return original_stat(path, follow_symlinks=follow_symlinks)
 
     monkeypatch.setattr(Path, "stat", failing_stat)
     config = ApplicationConfig.model_validate({})

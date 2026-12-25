@@ -54,7 +54,7 @@ policy, retry policy, or interpretation of a remote server response.
 | No drive path, UNC path, home-relative path, or `file:` URL            | `mdrepo`                                      | These destinations embed one machine's filesystem assumptions.               |
 | A local destination must not escape the repository root                | `mdrepo`                                      | The repository root is required to decide the rule.                          |
 | Destination spelling matches exact on-disk case                        | `mdrepo`                                      | This protects Windows-authored links from failing on case-sensitive systems. |
-| Existing local target is not Git-ignored or mdrepo-excluded            | `mdrepo`                                      | Existence alone does not prove that the target is durable in a checkout.     |
+| Existing local target is outside workspace and mdrepo exclusions       | `mdrepo`                                      | Existence alone does not prove that the target is durable in a checkout.     |
 | Markdown page is reachable from configured documentation roots         | `mdrepo`                                      | This is a generic repository-wide graph property.                            |
 | Exception has a reason, is unexpired, and still suppresses something   | `mdrepo`                                      | This is repository-policy governance rather than Markdown linting.           |
 | External website currently responds                                    | Neither                                       | The focused toolchain intentionally performs no network crawl.               |
@@ -155,11 +155,11 @@ ordinary lint rules, checks local file targets, and validates heading fragments.
 3. parses Markdown link destinations and reference definitions;
 4. resolves local destinations against the repository filesystem;
 5. applies portable-path and exact-case policy;
-6. optionally constructs the rooted documentation graph from non-Git-ignored documents;
+6. optionally constructs the rooted documentation graph from eligible documents;
 7. applies structured exceptions and reports their health;
 8. emits text, JSON, or GitHub Actions diagnostics.
 
-No step performs a network request.
+The checks work offline by default. Connected Perforce queries require CLI permission.
 
 ## Recommended configurations
 

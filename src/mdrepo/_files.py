@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from stat import S_ISREG
 
-from gitignore_walk import GitIgnoreSpec, matches_gitignore, parse_gitignore
+from ignore_walk import IgnoreError, IgnoreWalker
+from ignore_walk.discovery import WORKSPACE_MARKER_NAMES
+from ignore_walk.git import GitIgnoreSpec, matches_gitignore, parse_gitignore
 
 from mdrepo._config import ApplicationConfig
-from mdrepo.gitignore import GitIgnoreError, GitIgnorePolicy, GitIgnoreWalker
+from mdrepo._workspace import ProjectIgnore, is_workspace
 
 
 class FileDiscoveryError(RuntimeError):
@@ -23,9 +26,12 @@ def _pattern_reason(relative: str, *, include: GitIgnoreSpec, exclude: GitIgnore
     return None
 
 
-def exclusion_reason(*, path: Path, root: Path, config: ApplicationConfig) -> str:
+def exclusion_reason(*, path: Path, config: ApplicationConfig, ignore: ProjectIgnore) -> str:
     """Explain an existing file absent from discovery or the document graph."""
 
+    root = ignore.policy.root
+    if ignore.in_child_workspace(path):
+        return "inside a nested workspace, run mdrepo from that checkout"
     pattern_reason = _pattern_reason(
         path.relative_to(root).as_posix(),
         include=parse_gitignore(config.include, source="mdrepo include policy"),
@@ -33,31 +39,46 @@ def exclusion_reason(*, path: Path, root: Path, config: ApplicationConfig) -> st
     )
     if pattern_reason and not config.respect_gitignore:
         return pattern_reason
-    decision = GitIgnorePolicy(root).explain(path)
-    if decision.ignored:
-        reason = "Git-ignored"
-        if decision.source and decision.line:
-            reason += f" by {decision.source}:{decision.line}"
+    decision = ignore.policy.explain(path)
+    if decision.ignored_for_walk:
+        reason = f"{ignore.label}-ignored"
+        if decision.source:
+            reason += f" by {decision.source}"
+            if decision.line:
+                reason += f":{decision.line}"
         if decision.pattern:
             reason += f" ({decision.pattern})"
         return reason
     return pattern_reason or "outside the discovered document set"
 
 
-def collect_project_markdown(*, root: Path, config: ApplicationConfig) -> tuple[Path, ...]:
+def collect_project_markdown(
+    *, root: Path, config: ApplicationConfig, ignore: ProjectIgnore | None = None
+) -> tuple[Path, ...]:
     """Collect all configured Markdown files beneath the project root."""
 
     include_spec = parse_gitignore(config.include, source="mdrepo include policy")
     exclude_spec = parse_gitignore(config.exclude, source="mdrepo exclude policy")
-    gitignore = GitIgnoreWalker(root)
     collected: list[Path] = []
     try:
-        ignored = False if config.respect_gitignore else None
-        for path in gitignore.iter_files(ignored=ignored):
-            relative = path.relative_to(root).as_posix()
-            if _pattern_reason(relative, include=include_spec, exclude=exclude_spec) is None:
-                collected.append(path.resolve())
-    except (GitIgnoreError, OSError) as error:
+        if ignore is None:
+            ignore = ProjectIgnore.select(root, config.ignore)
+        for entry in IgnoreWalker(ignore.policy).walk(
+            selection="included" if config.respect_gitignore else "all",
+            exclude_names=WORKSPACE_MARKER_NAMES,
+        ):
+            entry.dir_names[:] = [
+                name for name in entry.dir_names if not is_workspace(entry.directory / name)
+            ]
+            for name in entry.file_names:
+                path = entry.directory / name
+                relative = path.relative_to(root).as_posix()
+                if _pattern_reason(relative, include=include_spec, exclude=exclude_spec):
+                    continue
+                # A directory entry can change after the walker has listed its name.
+                if S_ISREG(path.stat(follow_symlinks=False).st_mode):
+                    collected.append(path.resolve())
+    except (IgnoreError, OSError) as error:
         raise FileDiscoveryError(
             f"unable to inspect repository files under {root}: {error}"
         ) from error
@@ -89,6 +110,7 @@ def select_requested_markdown(
     config: ApplicationConfig,
     requested_paths: Collection[str],
     project_paths: Sequence[Path],
+    ignore: ProjectIgnore | None = None,
 ) -> tuple[Path, ...]:
     """Resolve explicit files or directories against the project document set."""
 
@@ -102,7 +124,11 @@ def select_requested_markdown(
 
         if candidate.is_file():
             if candidate not in project_set:
-                reason = exclusion_reason(path=candidate, root=root, config=config)
+                reason = exclusion_reason(
+                    path=candidate,
+                    config=config,
+                    ignore=ignore or ProjectIgnore.select(root, config.ignore),
+                )
                 raise FileDiscoveryError(
                     f"input file is not selected: {candidate} ({reason}). "
                     "Run mdrepo doctor with this path."

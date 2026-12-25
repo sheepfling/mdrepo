@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Final, cast
+from typing import Final, cast, get_args
 
 import pytest
+from ignore_walk.discovery import WorkspaceScheme
+from ignore_walk.selection import AutoPolicyConfig, load_policy_config
 from pydantic import ValidationError
 
 from mdrepo._compat import tomllib
@@ -36,6 +39,60 @@ def test_documented_release_pins_are_consistent() -> None:
 
     assert pins
     assert len(set(pins)) == 1
+
+
+def test_documented_workspace_clients_match_ignore_walk() -> None:
+    reference = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    section = reference.split("## Workspace ignore policy\n", 1)[1].split("\n## ", 1)[0]
+    clients = dict(re.findall(r"^\| [^|]+\| `(\w+)` +\| `(\w+)`", section, re.MULTILINE))
+    assert clients.keys() == set(get_args(WorkspaceScheme))
+    for scheme, command in clients.items():
+        config = load_policy_config({"mode": f"{scheme}-native"})
+        assert not isinstance(config, AutoPolicyConfig)
+        client = config.capabilities.client
+        assert client is not None and client.command == command
+
+
+def test_workspace_guide_distinguishes_tracking_from_rule_evaluation(
+    git_repository: RepositoryBuilder,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    guide = (ROOT / "docs" / "workspaces.md").read_text(encoding="utf-8")
+    example = guide.split("## Why a tracked page matters\n", 1)[1].split("## Save a policy", 1)[0]
+    readme = example.split("```markdown\n", 1)[1].split("```", 1)[0]
+    git_repository.markdown("README.md", readme)
+    git_repository.markdown("tracked.local.md", "# Guide\n")
+    subprocess.run(["git", "add", "README.md", "tracked.local.md"], check=True)
+    git_repository.write_text(".gitignore", "*.local.md\n")
+    git_repository.markdown("draft.local.md", "# Draft\n")
+
+    def run(command: str, *, status: int = 0) -> str:
+        args = shlex.split(command)
+        assert git_repository.run(monkeypatch, *args, "--format", "json") == status
+        return capsys.readouterr().out
+
+    def inspect(command: str, *, backend: str, selected: int) -> None:
+        report = json.loads(run(command))
+        assert report["ignore"]["backend"] == backend
+        assert report["selected_documents"] == selected
+
+    tracked, draft, check, portable, required, native = re.findall(
+        r"^mdrepo (.+)$", example, re.MULTILINE
+    )
+    inspect(tracked, backend="git-hybrid", selected=1)
+    inspect(draft, backend="git-hybrid", selected=0)
+    findings = json.loads(run(check, status=1))
+    assert [item["target"] for item in findings] == ["draft.local.md"]
+
+    # A whole-table override must also work when the existing keys are incompatible.
+    git_repository.configure('[tool.mdrepo.ignore]\nmode = "auto"\nexecution = "portable"')
+    inspect(portable, backend="git-portable", selected=0)
+    inspect(required, backend="git-hybrid", selected=1)
+    inspect(native, backend="git-native", selected=1)
+    inspect(tracked, backend="git-portable", selected=0)
+    monkeypatch.setenv("PATH", "")
+    run(required, status=2)
 
 
 def test_adoption_example_separates_missing_links_from_unreachable_pages(

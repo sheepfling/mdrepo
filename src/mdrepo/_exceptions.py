@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from fnmatch import fnmatchcase
 
-from gitignore_walk import matches_gitignore, parse_gitignore
+from ignore_walk.git import matches_gitignore, parse_gitignore
 
 from mdrepo._config import ApplicationConfig, ExceptionConfig
 from mdrepo._models import Diagnostic, RuleId

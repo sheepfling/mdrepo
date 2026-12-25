@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from ignore_walk.selection import AutoPolicyConfig
 
 from mdrepo._cli import main
+from mdrepo._workspace import ProjectIgnore
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -15,6 +17,12 @@ class RepositoryBuilder:
     """Create and invoke mdrepo against one isolated repository root."""
 
     root: Path
+
+    @property
+    def ignore(self) -> ProjectIgnore:
+        """Bind the default policy after the test has prepared its workspace."""
+
+        return ProjectIgnore.select(self.root, AutoPolicyConfig())
 
     def path(self, relative: str | Path) -> Path:
         """Return a validated path beneath the repository root."""

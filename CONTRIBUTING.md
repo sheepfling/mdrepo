@@ -7,7 +7,7 @@ see [Development](README.md#development).
 
 **Keep Python 3.10 as the minimum.** The [compatibility exception](docs/design.md#python-compatibility)
 covers version-specific syntax and tooling. Use [`_compat`](src/mdrepo/_compat.py) for
-TOML, string enums and typing backports. Keep the tested [`gitignore-walk` version pinned](docs/gitignore.md)
+TOML, string enums and typing backports. Keep the tested [`ignore-walk` version pinned](docs/gitignore.md)
 between deliberate upgrades.
 
 ## Review the consumer contract
@@ -15,7 +15,7 @@ between deliberate upgrades.
 - Trace each [public type](docs/sdc/README.md#s7-python-api-and-visibility) to its
   [authoritative definition](docs/python-engineering-policy.md#public-api-integrity-and-type-ownership).
   Check the consumer import, the resolved annotation and the runtime result. For example,
-  `mdrepo.gitignore.GitIgnoreWalkEntry` and `gitignore_walk.GitIgnoreWalkEntry` must be
+  `mdrepo.gitignore.GitIgnoreWalkEntry` and `ignore_walk.IgnoreWalkEntry` must be
   the same class. Test re-exports with `is` and exercise them in the installed wheel.
 - For each adapter, identify the supported behavior it preserves. The
   [Git-ignore adapters](docs/design.md#public-import-boundary) preserve mdrepo defaults,
@@ -118,3 +118,34 @@ a package index or a populated local package source.
 In the PR, identify the behavior or contract affected, the regression test or example
 that proves it, and any remaining limitations. Report local results separately from
 hosted checks on the pushed commit.
+
+## Native workspace checks
+
+Run these checks after changing workspace selection, discovery, graph eligibility,
+MDR006 or the `ignore-walk` pin. Install the [development environment](README.md#development)
+first. The second command runs only the native suite.
+
+```bash
+python -m scripts.ci
+python -m scripts.ci --native
+```
+
+The regular suite covers portable selection, missing clients and fallback behavior.
+The [native suite](tests/native/test_workspaces.py) requires `git`, `hg`, `svn`, `svnadmin`,
+`brz`, `darcs`, `fossil`, `sl`, `jj`, `p4` and `p4d` on `PATH`. Install them with your
+usual package manager or the vendor's installer. The local command installs nothing.
+Missing tools fail their cases. To investigate one backend, run, for example,
+`python -m pytest -v tests/native/test_workspaces.py -k mercurial`.
+
+Each case runs the installed CLI outside the source tree with a temporary home and checkout.
+It tracks a page before adding an ignore rule that matches that page and an untracked draft.
+Check that `doctor` selects the right backend without fallback, the graph retains the
+tracked page, and MDR006 flags the draft and a separate mdrepo exclusion. Perforce uses
+a disposable server on `127.0.0.1` with temporary credentials. Only that fixture passes
+`--allow-vcs-network` after checking the offline default.
+
+The [Ubuntu job](.github/workflows/ci.yml) runs on pull requests, pushes to main and tags.
+It installs mdrepo from this checkout and fetches the client installer from the pinned
+`ignore-walk` revision. When updating the dependency, review that revision and the
+matching `p4d` download and checksum together. Keep client-specific matching and
+version comparisons in [ignore-walk's validation suite](https://github.com/sheepfling/ignore-walk/blob/v0.0.3/docs/validation.md).

@@ -10,9 +10,9 @@ effective settings. Use `--root DIR` to choose the project explicitly.
 
 By default, discovery starts in the working directory. If the first input to `check`,
 `fix` or `doctor` is an existing directory, discovery starts there. For an existing file,
-it starts in the file's parent. mdrepo walks upward to the nearest configured directory.
-If it finds none, it uses the nearest directory with a `.git` entry, then falls back
-to the starting directory.
+it starts in the file's parent. mdrepo walks upward to the nearest configured directory,
+stopping at the [workspace root](#workspace-ignore-policy). If it finds no configuration,
+it uses the workspace root or, without workspace metadata, the starting directory.
 
 At that root, mdrepo loads **all applicable files** in this order. It skips missing
 files and does not merge in configuration from parent directories.
@@ -65,6 +65,8 @@ selected yet excluded from the graph when `respect-gitignore = false`.
 - `graph_roots` maps each configured spelling to a reason or null for an eligible root.
 - `disabled_rules` maps disabled IDs to their first blocking setting. The report
   also includes `include`, `exclude`, `respect_gitignore` and `fail_on`.
+- `ignore` gives the configured `mode`, detected or chosen `scheme`, active `backend`,
+  `workspace_root` and `fallback_reason`. The last two can be null.
 
 To inspect routes in JSON, use `mdrepo graph --explain FILE --format json`.
 The result gives `path`, eligible `roots`, `status`, `route` and distinct `incoming`
@@ -116,9 +118,55 @@ Rumdl inline suppression comments have no effect on mdrepo. Repository-policy ex
 recorded through `[[tool.mdrepo.exceptions]]` with an ID and reason. See
 [the responsibility boundary](responsibility-boundary.md) for the complete ownership matrix.
 
+## Workspace ignore policy
+
+Use the [workspace guide](workspaces.md) to compare backends, try a one-off override
+or diagnose a fallback. By default, [ignore-walk](https://pypi.org/project/ignore-walk/0.0.3/)
+detects the nearest workspace and prefers tracked-file information. One policy
+governs discovery, graph eligibility and [MDR006](rules.md#mdr006). The standalone
+[Python API](gitignore.md#python-api) evaluates portable Git rules.
+
+| Workspace  | Scheme       | Client   | Local evidence                                               |
+| ---------- | ------------ | -------- | ------------------------------------------------------------ |
+| Git        | `git`        | `git`    | `.git` directory or worktree file                            |
+| Mercurial  | `mercurial`  | `hg`     | `.hg`                                                        |
+| Subversion | `subversion` | `svn`    | `.svn`                                                       |
+| Breezy     | `breezy`     | `brz`    | `.bzr`                                                       |
+| Darcs      | `darcs`      | `darcs`  | `_darcs`                                                     |
+| Fossil     | `fossil`     | `fossil` | `.fslckout` or `_FOSSIL_`                                    |
+| Sapling    | `sapling`    | `sl`     | `.sl`                                                        |
+| Jujutsu    | `jujutsu`    | `jj`     | `.jj`                                                        |
+| Perforce   | `perforce`   | `p4`     | `.p4ignore` or `p4ignore.txt` if no checkout marker is found |
+
+Parent scans skip metadata and [nested checkouts](workspaces.md#check-a-nested-workspace).
+A Perforce ignore file alone creates no such boundary. Jujutsu and Sapling take
+precedence over a colocated Git marker. Other ties require an explicit scheme.
+
+**Policy table.** Use `[tool.mdrepo.ignore]` in `pyproject.toml` or `[ignore]` in
+`mdrepo.toml`. When present, the table requires `mode`. mdrepo validates the table
+with `ignore_walk.selection.PolicyConfig`. For client-free matching, use this example.
+
+```toml
+# mdrepo-doc-example
+[tool.mdrepo.ignore]
+mode = "auto"
+execution = "portable"
+```
+
+- With `auto`, choose [either execution or membership](workspaces.md#save-a-policy-for-the-team).
+  Omitting both prefers membership. A plain directory or Git directory without
+  an index uses portable Git rules by default.
+- For a specific evaluator, use a [scheme and suffix](workspaces.md#choose-a-specific-version-control-system)
+  such as `mercurial-portable`. Remove keys specific to the previous mode.
+  A full override such as `--set 'ignore={mode="mercurial-portable"}'` replaces
+  the table for one invocation.
+- [Connected Perforce queries](workspaces.md#perforce) require `--allow-vcs-network`
+  on each invocation. Project settings cannot grant this permission, supply
+  executables or set the process environment.
+
 ## Programmatic Git-ignore checks
 
-The Git-ignore evaluator uses `gitignore-walk` and is available from `mdrepo.gitignore`:
+The Git-ignore evaluator uses `ignore-walk` and is available from `mdrepo.gitignore`:
 
 ```python
 from mdrepo.gitignore import GitIgnorePolicy, GitIgnoreWalker, is_gitignored
@@ -152,7 +200,7 @@ repository `info/exclude`, and applicable ancestor `.gitignore` files. See
 | Key                 | Default                                                   | Meaning                                     |
 | ------------------- | --------------------------------------------------------- | ------------------------------------------- |
 | `include`           | `*.md`, `**/*.md`                                         | Gitignore-style inclusion patterns          |
-| `respect-gitignore` | `true`                                                    | Exclude Git-ignored Markdown from discovery |
+| `respect-gitignore` | `true`                                                    | Skip workspace-ignored Markdown by default  |
 | `exclude`           | transient build, VCS, cache, and distribution directories | Gitignore-style exclusion patterns          |
 | `encoding`          | `utf-8`                                                   | Markdown source encoding                    |
 | `output`            | `text`                                                    | `text`, `json`, or `github`                 |
@@ -176,8 +224,12 @@ exclude = [
 mdrepo prepends these defaults once to the [final configured list](#configuration-files-and-precedence).
 Setting `exclude = []` clears earlier project patterns and keeps the defaults.
 mdrepo preserves pattern order and repetitions because later negations can change a match.
-You can leave Git exclusions in `.gitignore`. By default, mdrepo skips ignored Markdown
+The `include` and `exclude` lists use Gitignore-style patterns for every backend.
+The existing `respect-gitignore` key controls discovery for all workspaces.
+By default, mdrepo skips ignored Markdown
 during discovery and reports `MDR006` when a durable document links to an ignored target.
+When Git and its index are available, tracked files remain eligible even under an ignored
+directory. The mdrepo exclusion list still applies. See [Git-ignore integration](gitignore.md).
 
 Set `respect-gitignore = false` only when generated or scratch Markdown must be inspected as part
 of the source set. Those files still remain outside the orphan graph, while links from durable
@@ -192,7 +244,7 @@ false by default. `check-case` enables portable exact-case checks.
 `check-missing-targets` enables `MDR004`. Leave it false in the normal rumdl pairing. Enable it only
 when mdrepo is intentionally being used without rumdl and the reduced standalone check is preferable
 to no target validation. `check-durable-targets` enables `MDR006`, which reports existing local
-targets matched by the portable Git-ignore policy or by mdrepo's `exclude` patterns. It is
+targets excluded by the [workspace policy](#workspace-ignore-policy) or mdrepo's `exclude`. It is
 enabled by default because an existing transient target is not a durable repository link. Use a
 narrow exception or explicitly disable it when generated or local-only targets are intentional.
 
@@ -204,8 +256,8 @@ resolve to a configured index file.
 
 The default discovery exclusions cover `.git`, virtual environments, Python and tool caches, and
 build and distribution directories. Project-specific generated sites, artifact directories, and
-legacy trees should be excluded through `.gitignore` or explicit top-level `exclude` patterns.
-Git-ignored Markdown files are also excluded from discovery by default and remain subject to
+legacy trees should be excluded through workspace rules or top-level `exclude` patterns.
+Ignored Markdown files are also excluded from discovery by default and remain subject to
 `MDR006` when another document links to them.
 
 This is generic Markdown graph reachability. It is not a site-generator navigation validator. For

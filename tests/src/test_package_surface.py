@@ -8,7 +8,8 @@ from pkgutil import iter_modules
 from typing import Final, cast, get_args, get_origin, get_type_hints
 from unittest.mock import patch
 
-import gitignore_walk
+import ignore_walk
+import ignore_walk.git
 
 import mdrepo
 from mdrepo import gitignore
@@ -34,9 +35,9 @@ def test_gitignore_exports_only_the_supported_api() -> None:
         "GitIgnoreWalker",
         "is_gitignored",
     ]
-    assert gitignore.GitIgnoreDecision is gitignore_walk.GitIgnoreDecision
-    assert gitignore.GitIgnoreError is gitignore_walk.GitIgnoreError
-    assert gitignore.GitIgnoreWalkEntry is gitignore_walk.GitIgnoreWalkEntry
+    assert gitignore.GitIgnoreDecision is ignore_walk.IgnoreDecision
+    assert gitignore.GitIgnoreError is ignore_walk.git.GitIgnoreError
+    assert gitignore.GitIgnoreWalkEntry is ignore_walk.IgnoreWalkEntry
     assert issubclass(gitignore.GitIgnoreError, RuntimeError)
 
 
@@ -69,13 +70,15 @@ def test_public_attributes_and_reexported_results() -> None:
 def test_gitignore_results_pass_through_without_reconstruction(tmp_path: Path) -> None:
     policy = gitignore.GitIgnorePolicy(tmp_path)
     walker = gitignore.GitIgnoreWalker(tmp_path, policy=policy)
-    decision = gitignore_walk.GitIgnoreDecision(path=tmp_path / "README.md", ignored=False)
-    entry = gitignore_walk.GitIgnoreWalkEntry(
+    decision = gitignore.GitIgnoreDecision(
+        path=tmp_path / "README.md", ignored=False, scheme="git", discovery_complete=True
+    )
+    entry = ignore_walk.IgnoreWalkEntry(
         directory=tmp_path, dir_names=["docs"], file_names=["README.md"]
     )
-    with patch.object(gitignore_walk.GitIgnorePolicy, "explain", return_value=decision):
+    with patch.object(ignore_walk.git.GitPortablePolicy, "explain", return_value=decision):
         assert policy.explain("README.md") is decision
-    with patch.object(gitignore_walk.GitIgnoreWalker, "walk", return_value=iter([entry])):
+    with patch.object(ignore_walk.IgnoreWalker, "walk", return_value=iter([entry])):
         assert next(walker.walk()) is entry
 
 

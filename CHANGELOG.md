@@ -5,13 +5,27 @@ non-prerelease release; the entries below document it and its preceding alpha se
 
 ## Unreleased
 
+- Preserve link positions in multiline paragraphs with CRLF line endings. Repeated
+  links to the same target now get separate diagnostics and edits on Windows.
+- Detect the [workspace ignore policy](docs/configuration.md#workspace-ignore-policy)
+  for Git, Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
+  `mdrepo doctor` shows the active backend and fallback reason. See how to
+  [choose a backend](docs/workspaces.md) and run separate checks in nested checkouts.
+- Keep indexed files eligible for discovery, orphan checks and link durability checks
+  when Git is available, including files inside ignored directories.
+- Replaced `gitignore-walk` with `ignore-walk==0.0.3`. The new dependency requires
+  Pydantic 2.10 or newer. Python 3.10 remains supported.
+- **Breaking change for direct callers of `GitIgnoreDecision`.** Construction now
+  requires the keywords `scheme` and `discovery_complete`. Use `policy.explain(path)`
+  for a [decision from Git rules](docs/gitignore.md#python-api). Existing
+  `mdrepo.gitignore` import paths and empty baseline exclusions are unchanged.
 - Added a two-file quick start to the package description and examples to CLI help.
   Running `mdrepo` without a command shows help on stderr and still exits with `2`.
 - Fixed `mdrepo graph --format json` and `graph --explain FILE --format json`
   returning text. An explicit `--graph-format` still takes precedence.
 - Marked the package as typed and declared the Git-ignore adapters' public attribute
   types. Baseline exclusions now accept any iterable of patterns.
-- Exposed `gitignore_walk.GitIgnoreWalkEntry` through `mdrepo.gitignore`. The
+- Exposed `ignore_walk.IgnoreWalkEntry` through `mdrepo.gitignore`. The
   `GitIgnoreWalker.walk()` annotation now names the existing entry type. Tuple
   unpacking still works. Subclass overrides typed to yield plain tuples should
   yield and declare `GitIgnoreWalkEntry` for static compatibility.
