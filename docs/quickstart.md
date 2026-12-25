@@ -1,42 +1,35 @@
 # mdrepo
 
-Check Markdown links across a repository. Find paths that only work on one machine,
-links into ignored directories and pages readers cannot reach from your README.
-Preview safe edits before changing any files.
+**mdrepo is a repository-wide Markdown linter.** Run it locally or in CI to catch
+links that break on another machine, find pages readers can't reach from your
+README and flag expired or unused policy exceptions.
 
-**Works with nine version control systems.** mdrepo uses
-[ignore-walk](https://pypi.org/project/ignore-walk/) to detect Git, Mercurial,
-Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu workspaces.
-It skips ignored drafts and keeps tracked pages when tracking information is available.
+- **Links and assets.** Check paths in links, images and reference definitions.
+  Catch mismatched capitalization, paths outside the repository and links to
+  ignored files. Preview safe repairs before writing them.
+- **Documentation structure.** Turn on reachability checks to find pages with
+  no path from your README or other starting pages.
+- **Policy exceptions.** See which exceptions have expired or no longer suppress
+  a finding during a full check.
 
-To use both tools in your own repository, follow the
-[rumdl and mdrepo setup](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md).
-It covers the first install, a teammate's fresh clone and the checks to run in CI.
+mdrepo recognizes [nine version control systems][workspaces]. Use it on its own
+or [pair it with rumdl](https://github.com/sheepfling/mdrepo/blob/main/docs/adopting.md)
+for formatting, missing files and heading fragments.
 
 ## Check a project
 
-This version supports Python 3.10 and newer. If you already installed the wheel,
-skip the installation step. Otherwise, use an active virtual environment.
+In a Python 3.10+ virtual environment, run these commands from your repository
+root. The project can use any language. No configuration file is required.
 
 ```bash
 python -m pip install --upgrade mdrepo
-```
-
-Check `mdrepo --help` for `doctor`. If your release lacks it, install the wheel
-you are evaluating or run `python -m pip install .` from the mdrepo source checkout.
-
-From the root of the repository you want to check, run these read-only commands.
-No configuration file is required.
-
-```bash
-mdrepo doctor
 mdrepo check . --summary
 ```
 
-`doctor` shows the workspace, ignore backend and document counts. For example,
-`git-hybrid` combines Git ignore rules with the index. If a page is missing, run
-`mdrepo doctor` with its path. See how to [choose a backend][workspaces] to
-run without a client or require tracked-file information in CI.
+The check runs offline by default and leaves your files unchanged. Review the
+document count in the summary. Use `mdrepo rules` to list all built-in checks
+and `mdrepo rules --effective` to see which ones your project enables.
+Run `mdrepo doctor` with a file's path to see why it was included or skipped.
 
 ## Try one repair
 
@@ -78,6 +71,8 @@ All three commands now exit with `0`. Exit `2` means the command could not compl
 
 ## Choose what to check
 
+Missing-file and reachability checks are off by default.
+
 - **Missing files.** When using rumdl, leave missing files and heading fragments to
   rumdl. For a standalone missing-file check, run
   `mdrepo check . --set links.check-missing-targets=true`.
@@ -85,6 +80,14 @@ All three commands now exit with `0`. Exit `2` means the command could not compl
   `mdrepo init --orphan-root README.md` to create `mdrepo.toml`, then run
   `mdrepo check . --summary`. If configuration exists, inspect it with `mdrepo config`
   and edit the existing settings.
+
+## How mdrepo selects files
+
+mdrepo uses [ignore-walk](https://pypi.org/project/ignore-walk/) to detect Git,
+Mercurial, Subversion, Perforce, Breezy, Darcs, Fossil, Sapling and Jujutsu.
+It skips ignored drafts and keeps tracked pages when tracking information is
+available. Run `mdrepo doctor` to see the active backend. You can also
+[choose a backend][workspaces] or require tracked-file information in CI.
 
 See the [rule reference](https://github.com/sheepfling/mdrepo/blob/main/docs/rules.md),
 [configuration guide](https://github.com/sheepfling/mdrepo/blob/main/docs/configuration.md)

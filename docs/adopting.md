@@ -36,19 +36,12 @@ development dependency group, create
 **`requirements-markdown.txt`** at the root with these two lines.
 
 ```text
-mdrepo==0.0.1
+mdrepo==0.0.2
 rumdl==0.2.79
 ```
 
-This example uses Python 3.11 because the pinned mdrepo release requires 3.11 or
-newer. For Python 3.10, choose a build that declares 3.10 support and make it
-available to both environments. Keep one set of pins in version control.
-
-**Using automatic workspace detection?** The example mdrepo pin predates this feature.
-Use the same newer build locally and in CI. Run `python -m mdrepo doctor` in both
-checkouts and compare the `Ignore policy` lines. For tracked-file information,
-install the [client for your workspace](configuration.md#workspace-ignore-policy).
-You can also [choose portable rules or require tracking](workspaces.md#save-a-policy-for-the-team).
+mdrepo supports Python 3.10 and newer. These examples use Python 3.11 locally
+and in CI. Keep one set of pins in version control.
 
 **Already using a dependency manager?** Add both tools to the existing development
 group, update the lockfile and use the project's usual sync command locally and in
@@ -83,6 +76,11 @@ python -m mdrepo --version
 In a new terminal, repeat just the activation step. Reinstall when the pins change.
 Add `.venv-markdown/` and `.rumdl_cache/` to `.gitignore` if needed.
 
+Run `python -m mdrepo doctor` locally and in CI to compare the workspace and
+document counts. For tracked-file information, install the
+[client for your workspace](configuration.md#workspace-ignore-policy).
+You can also [choose portable rules or require tracking](workspaces.md#save-a-policy-for-the-team).
+
 ## 3. Configure the repository once
 
 Run `python -m mdrepo config` and check `root` and `sources`. If mdrepo already has
@@ -109,10 +107,9 @@ Review the file patterns and choose real entry pages. If you have a second
 independent entry page, add it to `roots`. To defer reachability checks, omit
 the entire `[orphans]` table. Use `exclude` above `[links]` to narrow discovery.
 
-On builds that list `init` in `python -m mdrepo --help`, you can generate the
-sidecar with `python -m mdrepo init --orphan-root README.md` **instead of** creating
-it by hand. Use this only when no configuration exists. Review the generated
-scope and roots. The pinned release above uses the manual setup.
+If no configuration exists, you can generate `mdrepo.toml` with
+`python -m mdrepo init --orphan-root README.md` instead of writing it by hand.
+Review the generated scope and roots before committing it.
 
 Keep ordinary missing files and heading fragments with rumdl (`MD057` and `MD051`).
 Leave mdrepo's `MDR004` off in this workflow. Each tool reads its own settings,

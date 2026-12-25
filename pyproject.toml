@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mdrepo"
 dynamic = ["version"]
-description = "Check Markdown link portability, ignored targets and page reachability across nine version control systems."
+description = "Repository-wide Markdown linter for link portability, documentation reachability and policy exceptions."
 readme = "docs/quickstart.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -14,6 +14,7 @@ authors = [
 ]
 keywords = [
     "markdown",
+    "markdown-linter",
     "markdown-hygiene",
     "documentation",
     "docs-as-code",

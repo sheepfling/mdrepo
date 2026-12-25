@@ -52,9 +52,8 @@ when applicable. A clean clone still uses your local OS and Git settings.
 
 ## Choose a workspace policy for CI
 
-The [example pin](adopting.md#2-install-both-tools) predates automatic workspace
-detection. On builds with this feature, run `python -m mdrepo doctor --format json`
-in both checkouts. Compare the [backend and fallback reason](workspaces.md#explain-a-fallback).
+Run `python -m mdrepo doctor --format json` in both checkouts. Compare the
+[backend and fallback reason](workspaces.md#explain-a-fallback).
 
 **Full checkout.** Keep the version control metadata and put the
 [matching client](configuration.md#workspace-ignore-policy) on the runner's `PATH`.
@@ -179,9 +178,9 @@ python -m mdrepo config
   missing submodule or a skipped generation step. A case-sensitive runner can
   expose a spelling mismatch hidden by a local filesystem.
 - **Different pages are checked.** Verify the job's working directory, both tools'
-  exclusions and any machine-specific ignores. On builds with
-  [workspace detection](configuration.md#workspace-ignore-policy), compare the root,
-  backend and fallback reason from `mdrepo doctor path/to/page.md` in both environments.
+  exclusions and any machine-specific ignores. Run `mdrepo doctor path/to/page.md`
+  in both environments and compare the [workspace root](configuration.md#workspace-ignore-policy),
+  backend and fallback reason.
   Check out each nested project and run its checks from its own root.
 - **A command is missing.** Check the install log and active environment. Use
   `rumdl` from that environment and the same `python` for pip and mdrepo.

@@ -145,14 +145,16 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mdrepo",
         description=(
-            "Check Markdown links and page reachability across a repository.\n"
-            "Automatically detect the workspace and apply its ignore rules with ignore-walk."
+            "Repository-wide Markdown linter for links, reachability and policy exceptions.\n"
+            "Check paths against your workspace and preview safe repairs.\n"
+            "Missing-file and reachability checks are opt-in."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Try these read-only commands from your project root\n"
             "  mdrepo doctor\n"
             "  mdrepo check . --summary\n"
+            "  mdrepo rules --effective\n"
             "  mdrepo rules MDR002 --format text\n"
             "  mdrepo fix README.md --dry-run --format text"
         ),
